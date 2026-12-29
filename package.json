@@ -4,7 +4,7 @@
   "description": "Yet Another Brain System: a second brain your AI can actually read. Markdown notes over MCP, self-hosted free on Cloudflare.",
   "private": true,
   "type": "module",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "Beerware",
   "scripts": {
     "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
     "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",

@@ -7,6 +7,6 @@ declare module "*.md" {
   export default text;
 }
 declare module "*/app-with-deps.js" {
-  const text: string;
-  export default text;
+  const file: ArrayBuffer;
+  export default file;
 }

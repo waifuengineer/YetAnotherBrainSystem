@@ -1,0 +1,109 @@
+# YABS (Yet Another Brain System)
+
+A second brain your AI can actually read. Markdown notes over [MCP](https://modelcontextprotocol.io), hosted by you, free, on Cloudflare.
+
+## Why
+
+Your notes live in one app and your AI lives in another. To use them together you end up pasting the same things into every chat, or handing over the whole folder and hoping the right page gets read.
+
+YABS turns that around. Your AI writes the notes, tags them and finds them again, and every AI you use shares the same ones: on your phone, on your computer, in the terminal.
+
+- **It reads only what it needs.** The AI looks at the tags, then at the summaries, then opens the few notes that matter. A thousand recipes don't get in the way of a question about work.
+- **It's yours.** Your notes are in your own Cloudflare account, behind your own passphrase. There is no company in the middle and nothing to subscribe to.
+- **It's small.** Notes, tags and seven tools. No vectors, no API keys, no server to look after.
+
+You can ask it things like:
+
+> Save this recipe in my notes.
+
+> What did I do with Python before 2020?
+
+> Here's a job posting. Build me a resume from my notes.
+
+> Show me my brain.
+
+The last one draws your notes and tags right in the chat, in the apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview). It also comes with two skills, one for taking good notes and one for building a resume, for the clients that load [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension).
+
+## Install
+
+You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account. Then pick one way.
+
+### With one button
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/waifuengineer/YetAnotherBrainSystem)
+
+It copies this repo to your GitHub or GitLab, creates the database and asks for your **passphrase**. Use at least 16 characters, like four random words joined with dashes. Anyone who has it can read, change and delete all your notes.
+
+### By hand
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+```sh
+git clone https://github.com/waifuengineer/YetAnotherBrainSystem.git
+cd YetAnotherBrainSystem
+npm install
+npx wrangler login
+npm run deploy
+npx wrangler secret put PASSPHRASE
+```
+
+`npm run deploy` creates the database and prints your address. The last command asks for your passphrase, and until you set it nobody can get in.
+
+### Check that it works
+
+Open your address in a browser, something like `https://yabs.your-name.workers.dev`. It should say that YABS is running and show the address to connect, which ends in `/mcp`.
+
+## Connect your AI
+
+### Claude (web, desktop and phone)
+
+1. Go to **Customize > Connectors** and choose **Add custom connector**. You do this once, on the web or the desktop app, and it also shows up on your phone.
+2. Paste your address, with `/mcp` at the end.
+3. Connect, and type your passphrase on the page that opens.
+
+### Claude Code
+
+```sh
+claude mcp add --transport http --scope user yabs https://yabs.your-name.workers.dev/mcp
+```
+
+Then run `/mcp` inside Claude Code, choose **yabs** and log in.
+
+### Codex
+
+```sh
+codex mcp add yabs --url https://yabs.your-name.workers.dev/mcp
+```
+
+It opens the login page by itself. If it doesn't, run `codex mcp login yabs`.
+
+### Anything else
+
+Any client that speaks MCP over HTTP works. If it can open a browser to log in, the address is enough. If it can't, send the passphrase in a header:
+
+```
+Authorization: Bearer your-passphrase
+```
+
+For that header, use only letters, numbers and dashes in your passphrase.
+
+## Good to know
+
+- **Forgot your passphrase, or shared it by mistake?** Set a new one with `npx wrangler secret put PASSPHRASE`, or in the Cloudflare dashboard under your Worker's **Settings > Variables and Secrets**. Every connected app is logged out.
+- **Did the AI wreck a note?** There is no undo in YABS, but Cloudflare can take the whole database back to any minute of the last 7 days: `npx wrangler d1 time-travel restore DB --timestamp=2026-01-31T10:00:00Z`. Everything saved after that moment is lost.
+- **Want a copy of everything?** `npx wrangler d1 export DB --remote --output=notes.sql`
+- **How much is free?** On Cloudflare's free plan, 100,000 requests a day and 5 GB of notes. One person won't get near that.
+
+## Development
+
+```sh
+cp .dev.vars.example .dev.vars   # and write a passphrase in it
+npm run dev                      # http://localhost:8787
+npm test
+```
+
+[SPEC.md](SPEC.md) explains how it works and what was left out on purpose.
+
+## License
+
+[Beerware](LICENSE). Do whatever you want with it. If it's useful to you, [buy me a beer](https://ko-fi.com/waifu_engineer).

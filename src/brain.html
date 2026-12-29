@@ -122,7 +122,7 @@ function layout(aspect) {
     for (const [key, weight] of links) {
       const a = tags[Math.floor(key / tags.length)];
       const b = tags[key % tags.length];
-      const pull = 0.02 * Math.min(weight, 5) * cool;
+      const pull = 0.03 * Math.min(1 + weight, 5) * cool;
       const dx = (b.x - a.x) * pull, dy = (b.y - a.y) * pull;
       a.x += dx; a.y += dy; b.x -= dx; b.y -= dy;
     }
