@@ -56,6 +56,10 @@ Served through the MCP Skills extension. Not every client loads them, so the too
 - `taking-notes`: a good summary, the year in it, and checking the catalog before inventing a tag.
 - `building-a-resume`: from a job posting to a resume, using the three-call flow.
 
+## Updates
+
+The deploy button makes a copy with no shared history and no `.github` folder. `update.sh` finds the version a copy has, by looking for the most similar one, and applies what changed since then as one commit. The "Update YABS" action only fetches the newest `update.sh` and runs it, so the file people add to their copy doesn't have to change.
+
 ## Login
 
 One passphrase, stored as the Worker secret `PASSPHRASE`. It must have at least 16 characters. Without it the server refuses every request.

@@ -1,0 +1,17 @@
+name: Update YABS
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  update:
+    if: github.repository != 'waifuengineer/YetAnotherBrainSystem'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: |
+          git fetch https://github.com/waifuengineer/YetAnotherBrainSystem.git main
+          git show FETCH_HEAD:update.sh > ../update.sh
+          bash ../update.sh
+          git push

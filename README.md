@@ -87,6 +87,35 @@ Authorization: Bearer your-passphrase
 
 For that header, use only letters, numbers and dashes in your passphrase.
 
+## Update
+
+Your copy doesn't change by itself. Updating only changes the code: your notes stay in the database.
+
+### If you used the button
+
+Cloudflare leaves GitHub Actions out of the copy it makes, so you add the update button once:
+
+1. Open this README **in your own copy**, click [Add the update button](../../new/main?filename=.github/workflows/update.yml&value=name%3A%20Update%20YABS%0Aon%3A%20workflow_dispatch%0Apermissions%3A%0A%20%20contents%3A%20write%0Ajobs%3A%0A%20%20update%3A%0A%20%20%20%20if%3A%20github.repository%20%21%3D%20%27waifuengineer%2FYetAnotherBrainSystem%27%0A%20%20%20%20runs-on%3A%20ubuntu-latest%0A%20%20%20%20steps%3A%0A%20%20%20%20%20%20-%20uses%3A%20actions%2Fcheckout%40v5%0A%20%20%20%20%20%20%20%20with%3A%0A%20%20%20%20%20%20%20%20%20%20fetch-depth%3A%200%0A%20%20%20%20%20%20-%20run%3A%20%7C%0A%20%20%20%20%20%20%20%20%20%20git%20fetch%20https%3A%2F%2Fgithub.com%2Fwaifuengineer%2FYetAnotherBrainSystem.git%20main%0A%20%20%20%20%20%20%20%20%20%20git%20show%20FETCH_HEAD%3Aupdate.sh%20%3E%20..%2Fupdate.sh%0A%20%20%20%20%20%20%20%20%20%20bash%20..%2Fupdate.sh%0A%20%20%20%20%20%20%20%20%20%20git%20push%0A), and then **Commit changes**.
+2. From then on, go to **Actions > Update YABS > Run workflow**. Cloudflare deploys the new version when it finishes.
+
+If you changed the same part of a file that the update changes, it stops, tells you which file, and leaves your copy as it was.
+
+No GitHub Actions, or your copy is on GitLab? Run this inside a clone of your copy, and it does the same:
+
+```sh
+git fetch https://github.com/waifuengineer/YetAnotherBrainSystem.git main
+git show FETCH_HEAD:update.sh | bash
+git push
+```
+
+### If you installed it by hand
+
+```sh
+git pull --autostash
+npm install
+npm run deploy
+```
+
 ## Good to know
 
 The commands here run inside a copy of the repo, after `npm install` and `npx wrangler login`. If you used the button, clone the copy it made in your account.
