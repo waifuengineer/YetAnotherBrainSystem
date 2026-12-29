@@ -6,7 +6,7 @@ declare module "*.md" {
   const text: string;
   export default text;
 }
-declare module "*/brain-canvas.js" {
+declare module "*/graph.js" {
   const text: string;
   export default text;
 }

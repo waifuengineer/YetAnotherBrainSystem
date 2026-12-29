@@ -5,7 +5,7 @@ import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/
 import { z } from "zod";
 import buildingAResume from "../skills/building-a-resume/SKILL.md";
 import takingNotes from "../skills/taking-notes/SKILL.md";
-import brainDrawing from "./brain-canvas.js";
+import graph from "./graph.js";
 import brainHtml from "./brain.html";
 import * as notes from "./notes";
 
@@ -52,7 +52,7 @@ function checkSize(data: object) {
   }
 }
 
-const BRAIN_HTML = brainHtml.replace("{{drawing}}", () => brainDrawing);
+const BRAIN_HTML = brainHtml.replace("{{drawing}}", () => graph);
 
 const skills = SkillsExtension.load(
   memorySkillFiles({

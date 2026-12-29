@@ -24,9 +24,8 @@
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   [hidden] { display: none !important; }
 
-  #brain { display: block; width: 100%; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-    border-radius: 14px; background: radial-gradient(circle at 45% 40%, light-dark(#fffaf6, #1d1533), light-dark(#f8e9e6, #0c0918)); }
-  /* The same tags as real buttons, for the keyboard and for screen readers. The brain shows which one has the focus. */
+  #graph { display: block; width: 100%; cursor: grab; border-radius: 12px; background: light-dark(#faf9f5, #1f1e1d); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  /* The same tags as real buttons, for the keyboard and for screen readers. The drawing shows which one has the focus. */
   #tags { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   #hint { min-height: 1.45em; margin: 8px 0 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -47,7 +46,7 @@
     <button id="clear" hidden>Show all</button>
     <button id="expand" hidden>Expand</button>
   </header>
-  <canvas id="brain" role="img" aria-label="Your notes, drawn as neurons inside a brain"></canvas>
+  <canvas id="graph" role="img" aria-label="Your notes, drawn as a graph"></canvas>
   <div id="tags" role="group" aria-label="Tags"></div>
   <p id="hint"></p>
   <ul id="list"></ul>
@@ -58,11 +57,11 @@
 <script type="module">
 {{drawing}}
 
-// ---------- The page around the brain ----------
+// ---------- The page around the graph ----------
 
 const MAX_NOTES = 1000;
 const LIST_STEP = 8;
-const HINT = "Pick a tag to filter, or a dot to open the note. Drag to play with it.";
+const HINT = "Bigger tags have more notes. Pick one to filter, or a dot to open the note.";
 
 const $ = (id) => document.getElementById(id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -73,11 +72,11 @@ let selected = [];
 let listed = LIST_STEP;
 let app;
 
-const brain = createBrain($("brain"), {
+const graph = createGraph($("graph"), {
   still: matchMedia("(prefers-reduced-motion: reduce)").matches,
   onTag: select,
   onNote: openNote,
-  onHover: (note) => ($("hint").textContent = note ? note.summary : HINT),
+  onHover: (node) => ($("hint").textContent = !node ? HINT : node.isTag ? `${node.name}: ${plural(node.notes.length, "note")}` : node.note.summary),
 });
 
 function matching() {
@@ -93,13 +92,13 @@ function select(name) {
 }
 
 function showSelection() {
-  brain.pick(selected);
+  graph.pick(selected);
   const found = matching();
   for (const button of $("tags").children) button.setAttribute("aria-pressed", selected.includes(button.dataset.tag));
   $("clear").hidden = !selected.length;
   $("status").textContent = selected.length
     ? `${selected.join(", ")}: ${plural(found.length, "note")}`
-    : `${plural(total, "note")}, ${plural(brain.tags.length, "tag")}` + (total > notes.length ? `. Showing the newest ${notes.length}.` : "");
+    : `${plural(total, "note")}, ${plural(graph.tags.length, "tag")}` + (total > notes.length ? `. Showing the newest ${notes.length}.` : "");
   if ($("note").hidden) showList(found);
 }
 
@@ -120,13 +119,13 @@ function showList(found) {
 
 function showTagButtons() {
   $("tags").replaceChildren(
-    ...brain.tags.map((tag) => {
+    ...graph.tags.map((tag) => {
       const button = document.createElement("button");
       button.textContent = `${tag.name}, ${plural(tag.notes.length, "note")}`;
       button.dataset.tag = tag.name;
       button.onclick = () => select(tag.name);
-      button.onfocus = () => brain.mark(tag.name);
-      button.onblur = () => brain.mark(null);
+      button.onfocus = () => graph.mark(tag.name);
+      button.onblur = () => graph.mark(null);
       return button;
     }),
   );
@@ -215,32 +214,32 @@ systemDark.addEventListener("change", fit);
 
 function fit() {
   const theme = app?.getHostContext()?.theme;
-  brain.setTheme(theme ? theme === "dark" : systemDark.matches);
-  const canvas = $("brain");
+  graph.setTheme(theme ? theme === "dark" : systemDark.matches);
+  const canvas = $("graph");
   const width = canvas.clientWidth;
   if (!width) return;
   const height = Math.round(isFullscreen() ? Math.max(320, innerHeight - 170) : Math.min(width * 0.86, 540));
   canvas.style.height = `${height}px`;
-  brain.resize(width, height, isFullscreen());
+  graph.resize(width, height, isFullscreen());
 }
 
 let fitted = 0;
 new ResizeObserver(() => {
-  if (Math.abs($("brain").clientWidth - fitted) < 2) return;
-  fitted = $("brain").clientWidth;
+  if (Math.abs($("graph").clientWidth - fitted) < 2) return;
+  fitted = $("graph").clientWidth;
   fit();
-}).observe($("brain"));
+}).observe($("graph"));
 
 try {
   await connect();
   await load();
   if (notes.length) {
-    brain.setNotes(notes);
+    graph.setNotes(notes);
     showTagButtons();
     showSelection();
     $("hint").textContent = HINT;
   } else {
-    $("brain").style.display = "none";
+    $("graph").style.display = "none";
     $("status").textContent = "There are no notes yet. Ask your AI to save the first one.";
   }
 } catch (error) {
