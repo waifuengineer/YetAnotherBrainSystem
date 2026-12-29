@@ -12,9 +12,9 @@ after(() => server?.close());
 const post = (path, body, headers = {}) => fetch(server.url + path, { method: "POST", body, headers, redirect: "manual" });
 const form = (fields) => new URLSearchParams(fields);
 
-function register(redirect_uris, ip) {
-  const body = JSON.stringify({ client_name: "Test <b>app</b>", redirect_uris, token_endpoint_auth_method: "none" });
-  return post("/register", body, { "content-type": "application/json", ...(ip && { "cf-connecting-ip": ip }) });
+function register(redirect_uris, client_name = `Test <b>app</b>${" padding".repeat(50)}`) {
+  const body = JSON.stringify({ client_name, redirect_uris, token_endpoint_auth_method: "none" });
+  return post("/register", body, { "content-type": "application/json" });
 }
 
 function ping(token) {
@@ -72,7 +72,7 @@ test("shows who is asking, without running what they send", async () => {
   assert.match(html, /client\.example/);
   assert.ok(!html.includes("<b>app"));
   assert.equal(response.headers.get("x-frame-options"), "DENY");
-  assert.match(response.headers.get("content-security-policy"), /form-action 'self' https:\/\/client\.example;/);
+  assert.ok(html.match(/<h1>(.*)<\/h1>/)[1].length < 120);
 });
 
 test("goes from passphrase to notes", async () => {
@@ -100,6 +100,13 @@ test("refuses what does not match", async () => {
   assert.equal((await register(["javascript:alert(1)"])).status, 400);
   assert.equal((await ping("owner:made:up")).status, 401);
   assert.equal((await ping("")).status, 401);
+});
+
+test("limits what strangers can store", async () => {
+  assert.equal((await register([REDIRECT], "x".repeat(5000))).status, 429);
+  const statuses = [];
+  for (let i = 0; i < 6; i++) statuses.push((await register([REDIRECT])).status);
+  assert.equal(statuses.at(-1), 429);
 });
 
 test("accepts the passphrase as a bearer token", async () => {

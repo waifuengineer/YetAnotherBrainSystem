@@ -3,6 +3,7 @@ import { AuthorizationError, CimdFetchError, type ConsentDescription } from "@cl
 
 const MIN_LENGTH = 16;
 const MAX_ATTEMPTS = 10;
+const MAX_REGISTRATIONS = 5;
 const WINDOW = 15 * 60; // seconds
 
 export function hasPassphrase() {
@@ -37,45 +38,53 @@ function address(request: Request) {
 
 const now = () => Math.floor(Date.now() / 1000);
 
-// Counts the attempt before it is checked, so parallel guesses can't slip through.
-export async function tooManyAttempts(request: Request, purpose = "login") {
-  const row = await env.DB.prepare(
+// Counts the attempt before it is checked, so parallel guesses in the login form can't slip through.
+async function countAttempt(who: string) {
+  const count = await env.DB.prepare(
     `INSERT INTO attempts (who, count, since) VALUES (?1, 1, ?2)
      ON CONFLICT (who) DO UPDATE SET
        count = CASE WHEN since <= ?2 - ${WINDOW} THEN 1 ELSE count + 1 END,
        since = CASE WHEN since <= ?2 - ${WINDOW} THEN ?2 ELSE since END
      RETURNING count`,
   )
-    .bind(`${purpose} ${address(request)}`, now())
+    .bind(who, now())
     .first<number>("count");
-  return row! > MAX_ATTEMPTS;
+  return count!;
 }
 
-async function isBlocked(request: Request) {
+async function isBlocked(who: string) {
   const count = await env.DB.prepare("SELECT count FROM attempts WHERE who = ? AND since > ?")
-    .bind(`login ${address(request)}`, now() - WINDOW)
+    .bind(who, now() - WINDOW)
     .first<number>("count");
   return (count ?? 0) >= MAX_ATTEMPTS;
 }
 
-async function forgetAttempts(request: Request) {
+async function forgetAttempts(who: string) {
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM attempts WHERE who = ?").bind(`login ${address(request)}`),
+    env.DB.prepare("DELETE FROM attempts WHERE who = ?").bind(who),
     env.DB.prepare("DELETE FROM attempts WHERE since <= ?").bind(now() - WINDOW),
   ]);
 }
 
 // For clients that send the passphrase as a bearer token on every request.
 export async function isValidBearer(request: Request, token: string) {
-  if (await isBlocked(request)) return false;
-  if (await isPassphrase(token)) return true;
-  await tooManyAttempts(request);
-  return false;
+  const who = address(request);
+  const valid = await isPassphrase(token);
+  if (await isBlocked(who)) return false;
+  if (!valid) await countAttempt(who);
+  return valid;
+}
+
+// Every registration is stored, and the free plan allows 1,000 writes a day. The limit is for the whole
+// server, so strangers can use up registrations but never the writes that keep the owner logged in.
+export async function canRegister(client: object) {
+  if (JSON.stringify(client).length > 5000) return false;
+  return (await countAttempt("registrations")) <= MAX_REGISTRATIONS;
 }
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-export function page(title: string, body: string, status = 200, formTarget = "") {
+export function page(title: string, body: string, status = 200) {
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -109,8 +118,8 @@ export function page(title: string, body: string, status = 200, formTarget = "")
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
       "x-frame-options": "DENY",
-      // Browsers apply form-action to the redirect after the form too, so the client's address goes in it.
-      "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${formTarget}; frame-ancestors 'none'; base-uri 'none'`,
+      // No form-action: browsers would also apply it to the redirect back to the client, and block it.
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
     },
   });
 }
@@ -125,7 +134,8 @@ export function setupPage() {
 }
 
 function loginPage(client: ConsentDescription, error = "", status = 200) {
-  const name = escape(client.clientName);
+  // The app picks its own name, so it can't be long enough to push the rest of the page away.
+  const name = escape(client.clientName.replace(/[\p{C}\p{Z}]+/gu, " ").trim().slice(0, 60));
   const who = client.clientDomain
     ? `It is published by <strong>${escape(client.clientDomain)}</strong>.`
     : "It registered itself, so its name is not verified.";
@@ -134,7 +144,7 @@ function loginPage(client: ConsentDescription, error = "", status = 200) {
     : `Access goes to <strong>${escape(client.redirectHost)}</strong>.`;
   return page(
     "Connect",
-    `<h1>Let ${name} use your notes?</h1>
+    `<h1>Let “${name}” use your notes?</h1>
      <p>It will be able to read, change and delete all of them.</p>
      <p class="soft">${who} ${where} Go on only if you just asked it to connect.</p>
      <form method="post">
@@ -144,7 +154,6 @@ function loginPage(client: ConsentDescription, error = "", status = 200) {
        <button>Connect</button>
      </form>`,
     status,
-    new URL(client.redirectUri).origin,
   );
 }
 
@@ -158,14 +167,15 @@ export async function authorize(request: Request) {
     const client = await env.OAUTH_PROVIDER.describeConsent(oauthRequest);
     if (request.method === "GET") return loginPage(client);
 
-    if (await tooManyAttempts(request)) {
+    const who = address(request);
+    if ((await isBlocked(who)) || (await countAttempt(who)) > MAX_ATTEMPTS) {
       return loginPage(client, "Too many attempts. Wait 15 minutes and try again.", 429);
     }
-    const guess = (await request.formData()).get("passphrase");
+    const guess = (await request.formData().catch(() => null))?.get("passphrase");
     if (typeof guess !== "string" || !(await isPassphrase(guess))) {
       return loginPage(client, "That is not the passphrase.", 401);
     }
-    await forgetAttempts(request);
+    await forgetAttempts(who);
 
     const { redirectTo } = await env.OAUTH_PROVIDER.completeAuthorization({
       request: oauthRequest,

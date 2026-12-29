@@ -14,6 +14,7 @@
     --panel: var(--color-background-secondary, light-dark(#f5f4ed, #262624));
   }
   * { box-sizing: border-box; }
+  html { scrollbar-gutter: stable; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-sans, system-ui, sans-serif); }
   #app { padding: 12px; }
   header { display: flex; align-items: center; gap: 8px; min-height: 36px; }
@@ -64,8 +65,6 @@
 </div>
 
 <script type="module">
-import { App } from "{{origin}}/app-sdk.js";
-
 const MAX_NOTES = 1000;
 const LIST_STEP = 8;
 const GOLDEN_ANGLE = 2.399963;
@@ -278,7 +277,7 @@ function showSelection() {
   $("status").textContent = selected.length
     ? `${selected.join(", ")}: ${plural(found.size, "note")}`
     : `${plural(total, "note")}, ${plural(tags.length, "tag")}` + (total > notes.length ? `. Showing the newest ${notes.length}.` : "");
-  showList([...found]);
+  if ($("note").hidden) showList([...found]);
 }
 
 function showList(found) {
@@ -355,7 +354,7 @@ function closeNote() {
 
 // ---------- Talking to the server through the chat app ----------
 
-const app = new App({ name: "YABS brain", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+let app;
 
 async function call(name, args) {
   const result = await app.callServerTool({ name, arguments: args });
@@ -377,7 +376,7 @@ async function load() {
   notes = [...found.values()];
 }
 
-const isFullscreen = () => app.getHostContext()?.displayMode === "fullscreen";
+const isFullscreen = () => app?.getHostContext()?.displayMode === "fullscreen";
 
 function applyHost(context) {
   if (!context) return;
@@ -393,17 +392,23 @@ function applyHost(context) {
   $("expand").hidden = isFullscreen() || !context.availableDisplayModes?.includes("fullscreen");
 }
 
-app.ontoolresult = ({ structuredContent }) => {
-  if (!structuredContent?.selected) return;
-  selected = structuredContent.selected;
-  if (notes.length) showSelection();
-};
-app.onhostcontextchanged = () => {
-  const wasFullscreen = document.body.classList.contains("fullscreen");
+async function connect() {
+  const { App } = await import("{{origin}}/app-sdk.js");
+  app = new App({ name: "YABS brain", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+  app.ontoolresult = ({ structuredContent }) => {
+    if (!structuredContent?.selected) return;
+    selected = structuredContent.selected;
+    if (notes.length) showSelection();
+  };
+  let wasFullscreen = false;
+  app.onhostcontextchanged = () => {
+    applyHost(app.getHostContext());
+    if (wasFullscreen !== isFullscreen() && notes.length) draw();
+    wasFullscreen = isFullscreen();
+  };
+  await app.connect();
   applyHost(app.getHostContext());
-  document.body.classList.toggle("fullscreen", isFullscreen());
-  if (wasFullscreen !== isFullscreen() && notes.length) draw();
-};
+}
 
 $("clear").onclick = () => { selected = []; closeNote(); showSelection(); };
 $("more").onclick = () => { listed += LIST_STEP; showList(matching()); };
@@ -420,8 +425,7 @@ new ResizeObserver(() => {
 }).observe($("brain"));
 
 try {
-  await app.connect();
-  applyHost(app.getHostContext());
+  await connect();
   await load();
   if (notes.length) {
     draw();

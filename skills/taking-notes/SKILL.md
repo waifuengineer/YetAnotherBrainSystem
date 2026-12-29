@@ -37,7 +37,7 @@ Write markdown, in the user's language, and keep every fact they gave: names, nu
 
 `update_note` replaces everything and there is no undo.
 
-1. Call `read_notes` to get the note as it is.
+1. Call `read_notes` to get the note as it is. If the text comes back cut short, stop and tell the user.
 2. Make the change and keep the rest word for word.
 3. Send the complete text, a summary that is still true, and all the tags.
 

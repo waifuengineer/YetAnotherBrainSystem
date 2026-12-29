@@ -1,6 +1,6 @@
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import appSdk from "../node_modules/@modelcontextprotocol/ext-apps/dist/src/app-with-deps.js";
-import { authorize, hasPassphrase, isValidBearer, page, passphraseId, setupPage, tooManyAttempts } from "./login";
+import { authorize, canRegister, hasPassphrase, isValidBearer, page, passphraseId, setupPage } from "./login";
 import { mcp } from "./mcp";
 
 declare global {
@@ -28,13 +28,15 @@ function createProvider(origin: string) {
     tokenEndpoint: "/token",
     clientRegistrationEndpoint: "/register",
     clientIdMetadataDocumentEnabled: true,
+    // Keeping a copy would let anyone use up the free plan's daily writes just by opening /authorize.
+    clientIdMetadataDocumentFallback: false,
     resourceMetadata: { resource, authorization_servers: [origin], resource_name: "YABS" },
     accessTokenTTL: 60 * 60,
     refreshTokenTTL: 30 * DAY,
     refreshTokenIdleTTL: 30 * DAY,
 
-    clientRegistrationCallback: async ({ request }) => {
-      if (await tooManyAttempts(request, "register")) {
+    clientRegistrationCallback: async ({ clientMetadata }) => {
+      if (!(await canRegister(clientMetadata))) {
         return { code: "temporarily_unavailable", description: "Too many registrations. Try again in 15 minutes.", status: 429 };
       }
     },
@@ -91,7 +93,10 @@ const providers = new Map<string, OAuthProvider<Cloudflare.Env>>();
 
 export default {
   fetch(request, env, ctx) {
-    const { origin } = new URL(request.url);
+    const { origin, protocol, hostname } = new URL(request.url);
+    if (protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+      return Response.redirect(request.url.replace("http:", "https:"), 308);
+    }
     let provider = providers.get(origin);
     if (!provider) providers.set(origin, (provider = createProvider(origin)));
     return provider.fetch(request, env, ctx);

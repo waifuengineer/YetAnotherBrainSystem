@@ -32,11 +32,11 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account. Then 
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/waifuengineer/YetAnotherBrainSystem)
 
-It copies this repo to your GitHub or GitLab, creates the database and asks for your **passphrase**. Use at least 16 characters, like four random words joined with dashes. Anyone who has it can read, change and delete all your notes.
+For this one you also need a GitHub or GitLab account. The button copies this repo there, creates the database and asks for your **passphrase**. Use at least 16 characters, like four random words joined with dashes. Anyone who has it can read, change and delete all your notes.
 
 ### By hand
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 22.19 or newer.
 
 ```sh
 git clone https://github.com/waifuengineer/YetAnotherBrainSystem.git
@@ -89,10 +89,12 @@ For that header, use only letters, numbers and dashes in your passphrase.
 
 ## Good to know
 
+The commands here run inside a copy of the repo, after `npm install` and `npx wrangler login`. If you used the button, clone the copy it made in your account.
+
 - **Forgot your passphrase, or shared it by mistake?** Set a new one with `npx wrangler secret put PASSPHRASE`, or in the Cloudflare dashboard under your Worker's **Settings > Variables and Secrets**. Every connected app is logged out.
 - **Did the AI wreck a note?** There is no undo in YABS, but Cloudflare can take the whole database back to any minute of the last 7 days: `npx wrangler d1 time-travel restore DB --timestamp=2026-01-31T10:00:00Z`. Everything saved after that moment is lost.
 - **Want a copy of everything?** `npx wrangler d1 export DB --remote --output=notes.sql`
-- **How much is free?** On Cloudflare's free plan, 100,000 requests a day and 5 GB of notes. One person won't get near that.
+- **How much is free?** On Cloudflare's free plan, 100,000 requests a day and 500 MB of notes. One person won't get near that.
 
 ## Development
 

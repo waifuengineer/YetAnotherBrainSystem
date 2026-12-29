@@ -4,7 +4,7 @@ export type NoteInput = { summary: string; text: string; tags: string[] };
 
 // "#Machine Learning" and "machine-learning" are the same tag.
 export function cleanTag(tag: string) {
-  return tag.normalize("NFC").trim().replace(/^#+/, "").trim().toLowerCase().replace(/\s+/g, "-");
+  return tag.normalize("NFC").replace(/^[#\s]+/, "").trim().toLowerCase().replace(/\s+/g, "-");
 }
 
 function cleanTags(tags: string[]) {
@@ -38,16 +38,24 @@ export async function countNotes(db: D1Database) {
   return (await db.prepare("SELECT COUNT(*) AS total FROM notes").first<number>("total")) ?? 0;
 }
 
+// SQLite's lower() leaves letters like Á alone, so "árbol" has to look for "Árbol" and "ÁRBOL" too.
+function spellings(word: string) {
+  const small = word.toLowerCase();
+  const all = [word, small, word.toUpperCase(), small[0].toUpperCase() + small.slice(1)];
+  return [...new Set(all.map((w) => w.replace(/[A-Z]/g, (letter) => letter.toLowerCase())))];
+}
+
 export async function searchNotes(db: D1Database, tags: string[], text: string, offset: number) {
-  // SQLite's lower() only knows A-Z, so the words are lowercased the same way.
-  const words = text.normalize("NFC").replace(/[A-Z]/g, (c) => c.toLowerCase()).split(/\s+/).filter(Boolean);
+  const words = text.normalize("NFC").split(/\s+/).filter(Boolean).map(spellings);
 
   const where = `(?1 = '[]' OR n.id IN (
       SELECT nt.note_id FROM notes_tags nt JOIN tags t ON t.id = nt.tag_id
       WHERE t.name IN (SELECT value FROM json_each(?1))
     ))
     AND NOT EXISTS (
-      SELECT 1 FROM json_each(?2) word WHERE instr(lower(n.summary || ' ' || n.text), word.value) = 0
+      SELECT 1 FROM json_each(?2) word WHERE NOT EXISTS (
+        SELECT 1 FROM json_each(word.value) spelling WHERE instr(lower(n.summary || ' ' || n.text), spelling.value) > 0
+      )
     )`;
   const params = [JSON.stringify(cleanTags(tags)), JSON.stringify(words)];
 

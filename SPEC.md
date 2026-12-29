@@ -34,9 +34,10 @@ Tag names are stored in lowercase, without a leading `#`, and with `-` instead o
 | `delete_note` | `id` | What was deleted |
 | `view_brain` | `tags?` | A short count. The drawing is a widget |
 
-- `search_notes` with several tags returns notes that have any of them. Every word in `text` must appear in the summary or the text.
+- `search_notes` with several tags returns notes that have any of them. Every word in `text` must appear in the summary or the text, in any case, with its accents.
 - `create_notes` is all or nothing. If one note is wrong, none is saved and the error says which one.
 - `update_note` replaces the whole note.
+- A note holds up to 50,000 characters, so an AI can read it back whole before it changes it.
 
 Reading takes three calls: the tag catalog, the summaries for some tags, then the full text of the notes that matter.
 
@@ -67,6 +68,7 @@ Rules:
 - Access tokens last 1 hour. A session ends after 30 days without use.
 - Changing the passphrase ends every session.
 - After 10 wrong passphrases in 15 minutes, that IP address (or IPv6 /64) has to wait.
+- The whole server accepts 5 app registrations (DCR) every 15 minutes. Each one is a KV write, and the free plan has 1,000 a day.
 
 An attacker with many addresses gets around the wait, which is why short passphrases are refused.
 

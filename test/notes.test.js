@@ -58,7 +58,8 @@ test("saves nothing when one note is invalid", async () => {
     [acme, { ...pizza, tags: [" # "] }],
     [acme, { summary: "No text", tags: ["a"] }],
     Array(21).fill(acme),
-    Array(20).fill({ ...acme, text: "x".repeat(150_000) }),
+    Array(20).fill({ ...acme, text: "€".repeat(50_000) }),
+    [{ ...acme, text: "x".repeat(50_001) }],
   ];
   for (const notes of wrong) await assert.rejects(call("create_notes", { notes }));
   await assert.rejects(call("create_notes", { notes: wrong[0] }), /notes[^a-z]*1[^a-z]*summary/);
@@ -81,10 +82,20 @@ test("searches by any tag and by every word, without the text", async () => {
   assert.deepEqual(await ids({ text: "PYTHON pipelines" }), [3]);
   assert.deepEqual(await ids({ text: "100% payment" }), [1]);
   assert.deepEqual(await ids({ text: "añade" }), [2]);
+  assert.deepEqual(await ids({ tags: [], text: "acme" }), [1]);
   assert.deepEqual(await ids({ tags: ["python"], text: "acme" }), [1]);
   assert.deepEqual(await ids({ offset: 2 }), [1]);
   const { notes } = await call("search_notes", { text: "acme" });
   assert.deepEqual(Object.keys(notes[0]).sort(), ["created_at", "id", "summary", "tags", "updated_at"]);
+});
+
+test("finds accented words in any case", async () => {
+  const { ids } = await call("create_notes", { notes: [{ summary: "Índice de África", text: "ÁRBOL", tags: ["# #a"] }] });
+  for (const text of ["índice", "África", "áfrica", "árbol", "Árbol", "ÍNDICE ÁRBOL"]) {
+    assert.deepEqual((await call("search_notes", { text })).notes.map((note) => note.id), ids, text);
+  }
+  assert.equal((await call("search_notes", { tags: ["#a"] })).total, 1);
+  await call("delete_note", { id: ids[0] });
 });
 
 test("says which ids do not exist", async () => {
@@ -108,8 +119,8 @@ test("deletes one note and never reuses its id", async () => {
   assert.deepEqual(await call("delete_note", { id: 3 }), { deleted: { id: 3, summary: globex.summary } });
   await assert.rejects(call("delete_note", { id: 3 }), /no note 3/);
   assert.deepEqual((await call("list_tags")).tags.map(({ tag }) => tag), ["bread", "python", "work"]);
-  assert.deepEqual((await call("create_notes", { notes: [globex, acme] })).ids, [4, 5]);
-  assert.deepEqual((await call("read_notes", { ids: [4] })).notes[0].tags, ["big-data", "python", "work"]);
+  assert.deepEqual((await call("create_notes", { notes: [globex, acme] })).ids, [5, 6]);
+  assert.deepEqual((await call("read_notes", { ids: [5] })).notes[0].tags, ["big-data", "python", "work"]);
 });
 
 test("gives the model a count and the widget its page", async () => {
@@ -122,7 +133,7 @@ test("gives the model a count and the widget its page", async () => {
   const page = (await client.readResource({ uri })).contents[0];
   assert.equal(page.mimeType, "text/html;profile=mcp-app");
   assert.deepEqual(page._meta.ui.csp.resourceDomains, [server.url]);
-  const library = page.text.match(/import \{ App \} from "([^"]+)"/)[1];
+  const library = page.text.match(/import\("([^"]+)"\)/)[1];
   assert.match(await (await fetch(library)).text(), / as App[,}]/);
 });
 

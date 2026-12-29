@@ -14,7 +14,7 @@ List what it asks for: role, required skills, nice-to-have skills, industry, lan
 ## 2. Find the notes
 
 1. `list_tags`: pick the tags for work, projects, education and each skill in the posting. Tags may be in another language than the posting.
-2. `search_notes` with all those tags together. It returns the notes that have any of them. Get the next page if `total` says there are more.
+2. `search_notes` with all those tags together, up to 20 per call. It returns the notes that have any of them. Get the next page if `total` says there are more.
 3. `read_notes` with the ids whose summaries fit the posting, plus the most recent jobs even when they fit less, so the timeline has no holes.
 
 ## 3. Write it

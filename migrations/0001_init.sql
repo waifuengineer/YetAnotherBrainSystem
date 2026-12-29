@@ -19,7 +19,7 @@ CREATE TABLE notes_tags (
 
 CREATE INDEX notes_tags_by_tag ON notes_tags (tag_id);
 
--- One row per address (or per address and purpose) with recent attempts. See src/login.ts.
+-- Recent wrong passphrases per address, and recent app registrations. See src/login.ts.
 CREATE TABLE attempts (
   who TEXT PRIMARY KEY,
   count INTEGER NOT NULL,

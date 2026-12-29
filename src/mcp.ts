@@ -21,7 +21,6 @@ Before saving, call list_tags and reuse the tags that exist. The summary is what
 
 const tagList = z
   .array(z.string().max(60).refine((tag) => notes.cleanTag(tag) !== "", "A tag can't be empty"))
-  .min(1)
   .max(20);
 
 const note = z.object({
@@ -33,8 +32,8 @@ const note = z.object({
     .describe(
       "One to three sentences that say what the note is about without opening it. Include names and the year it refers to, like 'Backend developer at Acme, 2014: payment API in Python'.",
     ),
-  text: z.string().trim().min(1).max(200_000).describe("The full note, in markdown."),
-  tags: tagList.describe(
+  text: z.string().trim().min(1).max(50_000).describe("The full note, in markdown. Split anything longer."),
+  tags: tagList.min(1).describe(
     "Tags to find it by. Reuse tags from list_tags before inventing one. Saved in lowercase with dashes instead of spaces.",
   ),
 });
@@ -48,7 +47,7 @@ function json(data: object) {
 function checkSize(data: object) {
   const bytes = new TextEncoder().encode(JSON.stringify(data)).length;
   if (bytes > MAX_BYTES) {
-    throw new Error("Too much text for one call, nothing was saved. Send fewer or shorter notes.");
+    throw new Error("Too much text for one call, nothing was saved. Send fewer notes.");
   }
 }
 
@@ -85,7 +84,6 @@ async function createServer({ requestInfo }: McpRequestContext) {
       description: `Find notes by tag, by words, or both. Returns id, summary, tags and dates, newest first, never the full text: use read_notes for that. With no tags and no text it lists every note. Returns ${notes.PAGE_SIZE} at a time; if total is higher, call again with offset. created_at is when the note was saved, not when its events happened.`,
       inputSchema: z.object({
         tags: tagList
-          .min(0)
           .optional()
           .describe("Notes that have ANY of these tags. Take them from list_tags."),
         text: z
@@ -104,7 +102,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
     "read_notes",
     {
       title: "Read notes",
-      description: "Get the full text of one or more notes by id. Take the ids from search_notes.",
+      description: "Get the full text of one or more notes by id. Take the ids from search_notes. Ask for a few at a time if they may be long.",
       inputSchema: z.object({ ids: z.array(noteId).min(1).max(20) }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -131,7 +129,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
     {
       title: "Update note",
       description:
-        "Replace a note. The summary, the text and the tags you send overwrite the old ones and there is no undo, so call read_notes first and send the complete text back, with your changes in it.",
+        "Replace a note. The summary, the text and the tags you send overwrite the old ones and there is no undo, so call read_notes first and send the complete text back, with your changes in it. If read_notes came back cut short, do not update.",
       inputSchema: note.extend({ id: noteId }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -166,7 +164,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
       description:
         "Show the user a drawing of their notes: tags as big nodes, notes as dots joined to their tags. Only for the user to look at. You get a short count, so use the other tools to answer questions.",
       inputSchema: z.object({
-        tags: tagList.min(0).optional().describe("Start with these tags selected."),
+        tags: tagList.optional().describe("Start with these tags selected."),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: BRAIN_URI } },
