@@ -99,6 +99,7 @@ export function page(title: string, body: string, status = 200) {
   h1 { font-size: 1.4rem; line-height: 1.25; margin: 0 0 .75rem; }
   p { margin: 0 0 1rem; }
   small, .soft { color: var(--soft); }
+  a { color: inherit; }
   code { overflow-wrap: anywhere; }
   label { display: block; font-weight: 600; margin: 1.5rem 0 .35rem; }
   input, button { box-sizing: border-box; width: 100%; font: inherit; padding: .7rem .8rem; border-radius: .5rem; }

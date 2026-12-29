@@ -2,6 +2,8 @@
 
 A second brain your AI can actually read. Markdown notes over [MCP](https://modelcontextprotocol.io), hosted by you, free, on Cloudflare.
 
+Reading this in a copy? The original lives at [waifuengineer/YetAnotherBrainSystem](https://github.com/waifuengineer/YetAnotherBrainSystem). Stars go there.
+
 ## Why
 
 Your notes live in one app and your AI lives in another. To use them together you end up pasting the same things into every chat, or handing over the whole folder and hoping the right page gets read.
@@ -33,6 +35,8 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account. Then 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/waifuengineer/YetAnotherBrainSystem)
 
 For this one you also need a GitHub or GitLab account. The button copies this repo there, creates the database and asks for your **passphrase**. Use at least 16 characters, like four random words joined with dashes. Anyone who has it can read, change and delete all your notes.
+
+Keep **Create private Git repository** checked if you want your copy to be private.
 
 ### By hand
 

@@ -84,7 +84,9 @@ function handleRest(request: Request) {
     `<h1>YABS is running</h1>
      <p>Connect your AI to this address:</p>
      <p><code>${origin}/mcp</code></p>
-     <p class="soft">It will ask for your passphrase.</p>`,
+     <p class="soft">It will ask for your passphrase.</p>
+     <p class="soft"><small>Made by waifu_engineer. If we ever meet, you owe me <a href="https://ko-fi.com/waifu_engineer">a beer</a>.<br>
+     <a href="https://github.com/waifuengineer/YetAnotherBrainSystem">Source code and updates on GitHub</a></small></p>`,
   );
 }
 
