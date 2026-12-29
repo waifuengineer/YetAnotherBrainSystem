@@ -536,7 +536,7 @@ function createBrain(canvas, { onTag, onNote, onHover, still }) {
         const y = s * s * link.tag.sy + 2 * s * t * by + t * t * link.item.sy;
         const size = clamp(13 * camera.zoom, 4, 11) * (1 - tail * 0.12);
         drawStamp(glow(link.tag.hue), x, y, size, (1 - tail / 6) * life * Math.min(strength(link.tag), strength(link.item)) * 1.2);
-        if (!tail) {
+        if (!tail && Math.hypot(x - link.tag.sx, y - link.tag.sy) > link.tag.r * camera.zoom) {
           context.fillStyle = dark ? "#fff" : color(link.tag.hue, 0.45, 1, 0.2);
           context.globalAlpha = life * Math.min(strength(link.tag), strength(link.item));
           context.beginPath();
