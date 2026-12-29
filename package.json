@@ -1,0 +1,39 @@
+{
+  "name": "yabs",
+  "version": "1.0.0",
+  "description": "Yet Another Brain System: a second brain your AI can actually read. Markdown notes over MCP, self-hosted free on Cloudflare.",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
+    "check": "tsc",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "cloudflare": {
+    "bindings": {
+      "PASSPHRASE": {
+        "description": "Your only login, so make it long: at least 16 characters. Four random words joined with dashes work well. Whoever has it can read, change and delete all your notes."
+      },
+      "DB": {
+        "description": "Where your notes live."
+      },
+      "OAUTH_KV": {
+        "description": "Where login sessions live."
+      }
+    }
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "yabs",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Needed to fetch the documents OAuth clients identify themselves with.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  // No ids here: Cloudflare creates both the first time you deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "yabs" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "rules": [
+    { "type": "Text", "globs": ["**/*.html", "**/*.md", "**/app-with-deps.js"], "fallthrough": true }
+  ]
+}

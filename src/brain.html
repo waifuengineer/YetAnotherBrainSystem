@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brain</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#fff, #30302e));
+    --ink: var(--color-text-primary, light-dark(#141413, #faf9f5));
+    --soft: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6));
+    --line: var(--color-border-tertiary, light-dark(#1f1e1d26, #dedcd126));
+    --panel: var(--color-background-secondary, light-dark(#f5f4ed, #262624));
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-sans, system-ui, sans-serif); }
+  #app { padding: 12px; }
+  header { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+  #status { flex: 1; margin: 0; color: var(--soft); }
+  button { flex: none; font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  svg { display: block; width: 100%; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .edge { stroke: var(--soft); stroke-opacity: .28; }
+  .dot, .tag circle { fill: oklch(var(--l) .14 var(--hue)); --l: 62%; }
+  [data-theme="dark"] :is(.dot, .tag circle) { --l: 72%; }
+  .dot { stroke: var(--bg); stroke-width: 1; }
+  .dot.hover { stroke: var(--ink); stroke-width: 2; }
+  .tag text { fill: var(--ink); font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+  .tag.crowded:not(.on, :hover, :focus-visible) text { display: none; }
+  .tag:focus-visible { outline: none; }
+  .tag:is(:hover, :focus-visible, .on) circle { stroke: var(--ink); stroke-width: 2.5; }
+  svg.filtered :is(.edge, .dot, .tag):not(.on) { opacity: .1; }
+  svg.filtered .tag:not(.on):is(:hover, :focus-visible) { opacity: 1; }
+  svg :is(.edge, .dot, .tag) { transition: opacity .2s; }
+  @media (prefers-reduced-motion: reduce) { svg * { transition: none !important; } }
+
+  #hint { min-height: 1.45em; margin: 4px 0 0; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  li { border-top: 1px solid var(--line); }
+  li button { display: block; width: 100%; min-height: 44px; border: 0; border-radius: 0; padding: 10px 4px; text-align: left; }
+  #more { margin-top: 8px; }
+  article { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+  h2 { font-size: 16px; line-height: 1.35; margin: 12px 0 4px; }
+  .meta { margin: 0 0 12px; color: var(--soft); }
+  pre { margin: 0; padding: 12px; border-radius: 8px; background: var(--panel); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <p id="status" role="status">Loading your notes…</p>
+    <button id="clear" hidden>Show all</button>
+    <button id="expand" hidden>Expand</button>
+  </header>
+  <svg id="brain" role="group" aria-label="Tags and notes"></svg>
+  <p id="hint"></p>
+  <ul id="list"></ul>
+  <button id="more" hidden></button>
+  <article id="note" hidden></article>
+</div>
+
+<script type="module">
+import { App } from "{{origin}}/app-sdk.js";
+
+const MAX_NOTES = 1000;
+const LIST_STEP = 8;
+const GOLDEN_ANGLE = 2.399963;
+
+const $ = (id) => document.getElementById(id);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+let notes = []; // { id, summary, tags, created_at, updated_at, x, y }
+let tags = []; // { name, notes, hue, r, x, y }
+let total = 0;
+let selected = [];
+let listed = LIST_STEP;
+
+// ---------- Layout: tags push each other away, then notes settle around their tags ----------
+
+function layout(aspect) {
+  const byName = new Map();
+  for (const note of notes) {
+    for (const name of note.tags) {
+      if (!byName.has(name)) byName.set(name, { name, notes: [] });
+      byName.get(name).notes.push(note);
+    }
+  }
+  tags = [...byName.values()].sort((a, b) => b.notes.length - a.notes.length || a.name.localeCompare(b.name));
+
+  for (const note of notes) note.home = undefined;
+  tags.forEach((tag, i) => {
+    tag.r = Math.min(9 + 3.2 * Math.sqrt(tag.notes.length), 34);
+    tag.hue = (30 + i * 137.5) % 360;
+    // A note takes the color of its biggest tag.
+    let own = 0;
+    for (const note of tag.notes) if (!note.home) { note.home = tag; own++; }
+    tag.room = Math.max(tag.r + 16 + 6 * Math.sqrt(own), 14 + 4 * tag.name.length);
+    const d = 60 * Math.sqrt(i);
+    tag.x = Math.cos(i * GOLDEN_ANGLE) * d;
+    tag.y = Math.sin(i * GOLDEN_ANGLE) * d;
+  });
+
+  const index = new Map(tags.map((tag, i) => [tag.name, i]));
+  const links = new Map();
+  for (const note of notes) {
+    const ids = note.tags.map((name) => index.get(name)).sort((a, b) => a - b);
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        const key = ids[i] * tags.length + ids[j];
+        links.set(key, (links.get(key) ?? 0) + 1);
+      }
+    }
+  }
+
+  const rounds = Math.min(300, Math.ceil(4e6 / (tags.length ** 2 + 1)));
+  for (let round = 0; round < rounds; round++) {
+    const cool = 1 - round / rounds;
+    for (const [key, weight] of links) {
+      const a = tags[Math.floor(key / tags.length)];
+      const b = tags[key % tags.length];
+      const pull = 0.02 * Math.min(weight, 5) * cool;
+      const dx = (b.x - a.x) * pull, dy = (b.y - a.y) * pull;
+      a.x += dx; a.y += dy; b.x -= dx; b.y -= dy;
+    }
+    for (const tag of tags) { tag.x *= 1 - 0.02 * cool / aspect; tag.y *= 1 - 0.02 * cool * aspect; }
+    separate(tags, (a, b) => a.room + b.room);
+  }
+
+  notes.forEach((note, i) => {
+    const near = note.tags.map((name) => byName.get(name));
+    const d = note.home.r + 12 + (i % 7) * 3;
+    note.x = near.reduce((sum, tag) => sum + tag.x, 0) / near.length + Math.cos(i * GOLDEN_ANGLE) * d;
+    note.y = near.reduce((sum, tag) => sum + tag.y, 0) / near.length + Math.sin(i * GOLDEN_ANGLE) * d;
+  });
+  for (let round = 0; round < 80; round++) {
+    for (const note of notes) {
+      for (const name of note.tags) {
+        const tag = byName.get(name);
+        const dx = tag.x - note.x, dy = tag.y - note.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const pull = (0.06 * (d - tag.r - 12)) / d / note.tags.length;
+        note.x += dx * pull; note.y += dy * pull;
+      }
+      for (const tag of tags) {
+        const dx = note.x - tag.x, dy = note.y - tag.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const push = tag.r + 9 - d;
+        if (push > 0) { note.x += (dx / d) * push; note.y += (dy / d) * push; }
+      }
+    }
+    spread(notes, 12);
+  }
+}
+
+function pushApart(a, b, min) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const d = Math.hypot(dx, dy) || 0.01;
+  if (d >= min) return;
+  const push = (min - d) / d / 2;
+  a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push;
+}
+
+function separate(items, min) {
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) pushApart(items[i], items[j], min(items[i], items[j]));
+  }
+}
+
+// Same as separate, but only looks at close neighbors, so a thousand notes stay fast.
+function spread(items, min) {
+  const cells = new Map();
+  for (const item of items) {
+    const cx = Math.floor(item.x / min), cy = Math.floor(item.y / min);
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      for (let y = cy - 1; y <= cy + 1; y++) for (const other of cells.get(`${x},${y}`) ?? []) pushApart(other, item, min);
+    }
+    const key = `${cx},${cy}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(item);
+  }
+}
+
+// ---------- Drawing ----------
+
+function svg(name, attributes, parent) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  parent.append(element);
+  return element;
+}
+
+let drawnWidth = 0;
+
+function draw() {
+  const root = $("brain");
+  const width = root.clientWidth || 640;
+  const height = Math.round(Math.max(300, Math.min(width * 0.65, isFullscreen() ? innerHeight - 200 : 520)));
+  drawnWidth = width;
+  root.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  root.style.height = `${height}px`;
+  root.replaceChildren();
+  if (!notes.length) return;
+
+  layout(width / height);
+  const all = [...tags, ...notes.map((note) => ({ x: note.x, y: note.y, r: 5 }))];
+  const left = Math.min(...all.map((n) => n.x - n.r)), right = Math.max(...all.map((n) => n.x + n.r));
+  const top = Math.min(...all.map((n) => n.y - n.r)), bottom = Math.max(...all.map((n) => n.y + n.r));
+  const margin = { x: 28, y: 20 };
+  const scale = Math.min((width - 2 * margin.x) / (right - left), (height - 2 * margin.y - 10) / (bottom - top), 1.6);
+  const px = (n) => width / 2 + (n.x - (left + right) / 2) * scale;
+  const py = (n) => height / 2 - 5 + (n.y - (top + bottom) / 2) * scale;
+  for (const item of [...tags, ...notes]) { item.sx = px(item); item.sy = py(item); }
+
+  for (const tag of tags) {
+    for (const note of tag.notes) {
+      const edge = svg("line", { class: "edge", x1: tag.sx, y1: tag.sy, x2: note.sx, y2: note.sy }, root);
+      edge.tag = tag.name;
+    }
+  }
+  const dot = Math.max(2.5, Math.min(5, 5 * scale));
+  for (const note of notes) {
+    note.element = svg("circle", { class: "dot", cx: note.sx, cy: note.sy, r: dot, style: `--hue:${note.home.hue}` }, root);
+  }
+
+  const labels = [];
+  for (const tag of tags) {
+    tag.sr = Math.max(5, tag.r * Math.min(scale, 1));
+    const group = svg("g", { class: "tag", tabindex: 0, role: "button", style: `--hue:${tag.hue}` }, root);
+    group.setAttribute("aria-label", `${tag.name}, ${plural(tag.notes.length, "note")}`);
+    svg("circle", { cx: tag.sx, cy: tag.sy, r: tag.sr }, group);
+    const size = tag.sr > 18 ? 14 : 12;
+    const half = tag.name.length * size * 0.29;
+    const x = Math.max(half + 4, Math.min(width - half - 4, tag.sx));
+    const y = tag.sy + tag.sr + size;
+    svg("text", { x, y, "font-size": size }, group).textContent = tag.name;
+    const box = [x - half, y - size, x + half, y + 3];
+    if (labels.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) group.classList.add("crowded");
+    else labels.push(box);
+    group.onkeydown = (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      select(tag.name);
+    };
+    tag.element = group;
+  }
+  showSelection();
+}
+
+// ---------- Selecting ----------
+
+function matching() {
+  return selected.length ? notes.filter((note) => note.tags.some((name) => selected.includes(name))) : [];
+}
+
+function select(name) {
+  selected = selected.length === 1 && selected[0] === name ? [] : [name];
+  listed = LIST_STEP;
+  closeNote();
+  showSelection();
+}
+
+function showSelection() {
+  const found = new Set(matching());
+  $("brain").classList.toggle("filtered", selected.length > 0);
+  for (const note of notes) note.element?.classList.toggle("on", found.has(note));
+  for (const tag of tags) {
+    tag.element?.classList.toggle("on", selected.includes(tag.name));
+    tag.element?.setAttribute("aria-pressed", selected.includes(tag.name));
+  }
+  for (const edge of document.querySelectorAll(".edge")) edge.classList.toggle("on", selected.includes(edge.tag));
+
+  $("clear").hidden = !selected.length;
+  $("hint").hidden = selected.length > 0;
+  $("status").textContent = selected.length
+    ? `${selected.join(", ")}: ${plural(found.size, "note")}`
+    : `${plural(total, "note")}, ${plural(tags.length, "tag")}` + (total > notes.length ? `. Showing the newest ${notes.length}.` : "");
+  showList([...found]);
+}
+
+function showList(found) {
+  $("list").replaceChildren(
+    ...found.slice(0, listed).map((note) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.textContent = note.summary;
+      button.onclick = () => openNote(note);
+      item.append(button);
+      return item;
+    }),
+  );
+  $("more").hidden = found.length <= listed;
+  $("more").textContent = `Show ${Math.min(LIST_STEP, found.length - listed)} more`;
+}
+
+const HINT = "Click a tag to filter, or a dot to open the note.";
+
+function nearest(event) {
+  const box = $("brain").getBoundingClientRect();
+  const x = event.clientX - box.left, y = event.clientY - box.top;
+  const tag = tags.find((t) => Math.hypot(t.sx - x, t.sy - y) <= t.sr + 3 || event.target.closest?.(".tag") === t.element);
+  if (tag) return { tag };
+  const active = selected.length ? matching() : notes;
+  let best = null, distance = 14;
+  for (const note of active) {
+    const d = Math.hypot(note.sx - x, note.sy - y);
+    if (d < distance) { best = note; distance = d; }
+  }
+  return { note: best };
+}
+
+let hovered = null;
+function hover(note) {
+  hovered?.element?.classList.remove("hover");
+  hovered = note;
+  hovered?.element?.classList.add("hover");
+  $("hint").hidden = selected.length > 0 && !note;
+  $("hint").textContent = note ? note.summary : HINT;
+}
+
+// ---------- One note ----------
+
+async function openNote(note) {
+  const box = $("note");
+  const back = document.createElement("button");
+  back.textContent = selected.length ? "Back to the list" : "Close";
+  back.onclick = () => { closeNote(); showSelection(); };
+  const title = document.createElement("h2");
+  title.textContent = note.summary;
+  const meta = document.createElement("p");
+  meta.className = "meta";
+  meta.textContent = `${note.tags.join(", ")} · Saved ${note.created_at.slice(0, 10)}` +
+    (note.updated_at === note.created_at ? "" : ` · Updated ${note.updated_at.slice(0, 10)}`);
+  const text = document.createElement("pre");
+  text.textContent = "Opening…";
+  box.replaceChildren(back, title, meta, text);
+  box.hidden = false;
+  $("list").replaceChildren();
+  $("more").hidden = true;
+  back.focus({ preventScroll: true });
+  try {
+    const { notes: [full] } = await call("read_notes", { ids: [note.id] });
+    text.textContent = full ? full.text : "This note was deleted.";
+  } catch (error) {
+    text.textContent = `Could not open it. ${error.message}`;
+  }
+}
+
+function closeNote() {
+  $("note").hidden = true;
+}
+
+// ---------- Talking to the server through the chat app ----------
+
+const app = new App({ name: "YABS brain", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+
+async function call(name, args) {
+  const result = await app.callServerTool({ name, arguments: args });
+  const text = result.content?.find((part) => part.type === "text")?.text ?? "";
+  if (result.isError) throw new Error(text);
+  return JSON.parse(text);
+}
+
+async function load() {
+  const found = new Map();
+  let offset = 0;
+  do {
+    const page = await call("search_notes", { offset });
+    total = page.total;
+    if (!page.notes.length) break;
+    for (const note of page.notes) found.set(note.id, note);
+    offset += page.notes.length;
+  } while (offset < Math.min(total, MAX_NOTES));
+  notes = [...found.values()];
+}
+
+const isFullscreen = () => app.getHostContext()?.displayMode === "fullscreen";
+
+function applyHost(context) {
+  if (!context) return;
+  if (context.theme) {
+    document.documentElement.dataset.theme = context.theme;
+    document.documentElement.style.colorScheme = context.theme;
+  }
+  for (const [key, value] of Object.entries(context.styles?.variables ?? {})) {
+    if (value) document.documentElement.style.setProperty(key, value);
+  }
+  const inset = context.safeAreaInsets;
+  if (inset) $("app").style.padding = `${12 + inset.top}px ${12 + inset.right}px ${12 + inset.bottom}px ${12 + inset.left}px`;
+  $("expand").hidden = isFullscreen() || !context.availableDisplayModes?.includes("fullscreen");
+}
+
+app.ontoolresult = ({ structuredContent }) => {
+  if (!structuredContent?.selected) return;
+  selected = structuredContent.selected;
+  if (notes.length) showSelection();
+};
+app.onhostcontextchanged = () => {
+  const wasFullscreen = document.body.classList.contains("fullscreen");
+  applyHost(app.getHostContext());
+  document.body.classList.toggle("fullscreen", isFullscreen());
+  if (wasFullscreen !== isFullscreen() && notes.length) draw();
+};
+
+$("clear").onclick = () => { selected = []; closeNote(); showSelection(); };
+$("more").onclick = () => { listed += LIST_STEP; showList(matching()); };
+$("expand").onclick = () => app.requestDisplayMode({ mode: "fullscreen" });
+$("brain").onclick = (event) => {
+  const { tag, note } = nearest(event);
+  if (tag) select(tag.name);
+  else if (note) openNote(note);
+};
+$("brain").onpointermove = (event) => { if (event.pointerType === "mouse") hover(nearest(event).note ?? null); };
+$("brain").onpointerleave = () => hover(null);
+new ResizeObserver(() => {
+  if (notes.length && Math.abs($("brain").clientWidth - drawnWidth) > 8) draw();
+}).observe($("brain"));
+
+try {
+  await app.connect();
+  applyHost(app.getHostContext());
+  await load();
+  if (notes.length) {
+    draw();
+    hover(null);
+  } else {
+    $("brain").style.display = "none";
+    $("status").textContent = "There are no notes yet. Ask your AI to save the first one.";
+  }
+} catch (error) {
+  $("status").textContent = `Could not load your notes. ${error.message}`;
+}
+</script>
+</body>
+</html>
