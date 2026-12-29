@@ -11,7 +11,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "yabs" }],
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "rules": [
-    { "type": "Text", "globs": ["**/*.html", "**/*.md"], "fallthrough": true },
+    { "type": "Text", "globs": ["**/*.html", "**/*.md", "**/brain-canvas.js"], "fallthrough": true },
     { "type": "Data", "globs": ["**/app-with-deps.js"] }
   ]
 }

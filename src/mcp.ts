@@ -5,6 +5,7 @@ import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/
 import { z } from "zod";
 import buildingAResume from "../skills/building-a-resume/SKILL.md";
 import takingNotes from "../skills/taking-notes/SKILL.md";
+import brainDrawing from "./brain-canvas.js";
 import brainHtml from "./brain.html";
 import * as notes from "./notes";
 
@@ -50,6 +51,8 @@ function checkSize(data: object) {
     throw new Error("Too much text for one call, nothing was saved. Send fewer notes.");
   }
 }
+
+const BRAIN_HTML = brainHtml.replace("{{drawing}}", () => brainDrawing);
 
 const skills = SkillsExtension.load(
   memorySkillFiles({
@@ -183,7 +186,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
       {
         uri: BRAIN_URI,
         mimeType: RESOURCE_MIME_TYPE,
-        text: brainHtml.replaceAll("{{origin}}", origin),
+        text: BRAIN_HTML.replaceAll("{{origin}}", origin),
         _meta: {
           ui: {
             // The widget may load scripts from this server and nowhere else. See /app-sdk.js in src/index.ts.

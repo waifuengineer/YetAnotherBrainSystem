@@ -43,7 +43,9 @@ Reading takes three calls: the tag catalog, the summaries for some tags, then th
 
 ## Drawing the brain
 
-`view_brain` is an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview). Tags are big nodes and notes are dots joined to their tags. Clicking a tag filters, clicking a note opens it.
+`view_brain` is an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview). Tags are neurons and notes are dots joined to their tags. Clicking a tag filters, clicking a note opens it. Neurons and dots can be dragged, and a pinch zooms.
+
+It is plain JavaScript on a canvas, with no libraries: `src/brain-canvas.js` draws, `src/brain.html` is the page around it. It has to feel alive without eating the battery, so it stops after 20 seconds without a touch, when it is off screen, and for people who ask for reduced motion.
 
 The widget gets its data by calling `search_notes` and `read_notes` itself, so the graph never enters the model's context.
 
