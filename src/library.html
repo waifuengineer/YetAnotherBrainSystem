@@ -111,7 +111,7 @@ function applyHost() {
 }
 
 try {
-  const { App } = await import("{{origin}}/app-sdk.js");
+  const { App } = await import("{{origin}}{{app-sdk}}");
   app = new App({ name: "YABS library", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
   app.ontoolresult = async (result) => {
     if (shown) return;

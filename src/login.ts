@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { AuthorizationError, CimdFetchError, type ConsentDescription } from "@cloudflare/workers-oauth-provider";
+import { scriptUrl } from "./scripts";
 
 const MIN_LENGTH = 16;
 const MAX_ATTEMPTS = 10;
@@ -121,7 +122,7 @@ function page(title: string, body: string, status = 200, library = "") {
   .error { color: light-dark(#a3261d, #ff9a90); font-weight: 600; }
 </style>
 </head>
-<body${library && ' class="home"'}>${library && `<div id="library" data-library="${escape(library)}"></div><script src="/library.js" defer></script>`}<main>${body}</main></body>
+<body${library && ' class="home"'}>${library && `<div id="library" data-library="${escape(library)}"></div><script src="${scriptUrl("/library.js")}" defer></script>`}<main>${body}</main></body>
 </html>`;
   return new Response(html, {
     status,

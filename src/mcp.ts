@@ -5,7 +5,7 @@ import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/
 import { z } from "zod";
 import buildingAResume from "../skills/building-a-resume/SKILL.md";
 import takingNotes from "../skills/taking-notes/SKILL.md";
-import { drawing } from "./drawing";
+import { drawing, scriptUrl } from "./scripts";
 import libraryHtml from "./library.html";
 import * as notes from "./notes";
 
@@ -52,7 +52,7 @@ function checkSize(data: object) {
   }
 }
 
-const LIBRARY_HTML = libraryHtml.replace("{{drawing}}", () => drawing);
+const LIBRARY_HTML = libraryHtml.replace("{{drawing}}", () => drawing).replace("{{app-sdk}}", scriptUrl("/app-sdk.js"));
 
 const skills = SkillsExtension.load(
   memorySkillFiles({
@@ -187,7 +187,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
         text: LIBRARY_HTML.replaceAll("{{origin}}", origin),
         _meta: {
           ui: {
-            // The widget may load scripts from this server and nowhere else. See /app-sdk.js in src/index.ts.
+            // The widget may load scripts from this server and nowhere else. See src/scripts.ts.
             csp: { resourceDomains: [origin] },
             availableDisplayModes: ["inline", "fullscreen"],
             prefersBorder: true,

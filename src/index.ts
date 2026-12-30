@@ -1,10 +1,9 @@
 import { env } from "cloudflare:workers";
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import appSdk from "../node_modules/@modelcontextprotocol/ext-apps/dist/src/app-with-deps.js";
-import { drawing } from "./drawing";
 import { authorize, canRegister, hasPassphrase, homePage, isValidBearer, passphraseId, setupPage } from "./login";
 import { mcp } from "./mcp";
 import { getLibrary } from "./notes";
+import { serveScript } from "./scripts";
 
 declare global {
   namespace Cloudflare {
@@ -73,16 +72,10 @@ async function handleMcp(request: Request, props: Props, origin: string) {
 }
 
 async function handleRest(request: Request) {
-  const { pathname, origin } = new URL(request.url);
+  const url = new URL(request.url), { pathname, origin } = url;
   if (pathname === "/authorize") return authorize(request);
-  if (pathname === "/app-sdk.js") {
-    // The MCP Apps library for the library widget. It holds nothing private, and the widget runs on the chat app's domain.
-    const headers = { "content-type": "text/javascript", "access-control-allow-origin": "*", "cache-control": "public, max-age=86400" };
-    return new Response(appSdk, { headers });
-  }
-  if (pathname === "/library.js") {
-    return new Response(drawing, { headers: { "content-type": "text/javascript", "cache-control": "public, max-age=3600" } });
-  }
+  const script = serveScript(url);
+  if (script) return script;
   if (pathname !== "/") return new Response("Not found", { status: 404 });
   if (!hasPassphrase()) return setupPage();
   // If the database fails, the page still says the address.

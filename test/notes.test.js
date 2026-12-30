@@ -140,7 +140,10 @@ test("gives the model a count and the widget its page and its data", async () =>
   assert.deepEqual(page._meta.ui.csp.resourceDomains, [server.url]);
   assert.doesNotMatch(page.text, /\{\{/);
   const library = page.text.match(/import\("([^"]+)"\)/)[1];
-  assert.match(await (await fetch(library)).text(), / as App[,}]/);
+  const script = await fetch(library);
+  assert.match(library, /app-sdk\.js\?v=\w{4,}$/);
+  assert.match(script.headers.get("cache-control"), /immutable/);
+  assert.match(await script.text(), / as App[,}]/);
 });
 
 test("opens a bookcase with note 3 and one more every 50", async () => {
@@ -178,7 +181,14 @@ test("shows the library on the home page without the names of the tags", async (
   for (const name of names) assert.ok(!data.includes(name), name);
   const script = await fetch(server.url + html.match(/<script src="([^"]+)"/)[1]);
   assert.match(script.headers.get("content-type"), /javascript/);
+  assert.match(script.url, /library\.js\?v=\w{4,}$/);
+  assert.match(script.headers.get("cache-control"), /immutable/);
   assert.match(await script.text(), /data-library/);
+  // Browsers must keep neither the page nor a script that isn't the one it asked for, or they miss an update.
+  assert.equal(home.headers.get("cache-control"), "no-store");
+  for (const old of ["/library.js", "/library.js?v=old", "/app-sdk.js?v=old"]) {
+    assert.equal((await fetch(server.url + old)).headers.get("cache-control"), "no-store", old);
+  }
 });
 
 test("still shows the address when the database fails", async () => {
