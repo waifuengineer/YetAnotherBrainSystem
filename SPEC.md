@@ -8,7 +8,7 @@ The AI you connect writes the notes: it sends the summary, the text and the tags
 
 | Piece | Job |
 | --- | --- |
-| Cloudflare Worker | Serves MCP at `/mcp` and the login page at `/authorize` |
+| Cloudflare Worker | Serves MCP at `/mcp`, the login page at `/authorize` and a public home page at `/` |
 | D1 (SQLite) | Notes, tags and failed login counts |
 | KV | OAuth clients and tokens. The OAuth library needs it |
 
@@ -32,7 +32,7 @@ Tag names are stored in lowercase, without a leading `#`, and with `-` instead o
 | `create_notes` | `notes` (up to 20) | The new ids, in the same order |
 | `update_note` | `id`, `summary`, `text`, `tags` | The note's id and tags |
 | `delete_note` | `id` | What was deleted |
-| `view_brain` | `tags?` | A short count. The drawing is a widget |
+| `view_library` | nothing | A short count. The drawing is a widget |
 
 - `search_notes` with several tags returns notes that have any of them. Every word in `text` must appear in the summary or the text, in any case, with its accents.
 - `create_notes` is all or nothing. If one note is wrong, none is saved and the error says which one.
@@ -41,13 +41,16 @@ Tag names are stored in lowercase, without a leading `#`, and with `-` instead o
 
 Reading takes three calls: the tag catalog, the summaries for some tags, then the full text of the notes that matter.
 
-## Drawing the brain
+## Drawing the library
 
-`view_brain` is an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview). Tags are circles, with an area that grows with their number of notes. Notes are dots joined to their tags. Tags that share many notes form a neighborhood, found with the Louvain method: one color, close together, with empty space around it. Clicking a tag filters, clicking a note opens it. Everything can be dragged, and a pinch zooms.
+The library is for showing off, not for finding notes. It is an isometric room in pixel art, the kind an old wizard would have. A tag with 3 notes opens a bookcase, and one more for every 50 notes after that. Each note is a book on the bookcase of each of its tags, and the books of smaller tags lie in piles. The number of notes also brings things in: a cauldron at 10, a telescope at 100, a dragon at 1,000.
 
-It is plain JavaScript on a canvas, with no libraries: `src/graph.js` draws, `src/brain.html` is the page around it. It has to feel alive without eating the battery, so it stops after 20 seconds without a touch, when it is off screen, and for people who ask for reduced motion.
+Bookcases are placed in the order they opened, so saving a note moves no bookcase. Deleting notes or changing their tags can. There is room for about 300.
 
-The widget gets its data by calling `search_notes` and `read_notes` itself, so the graph never enters the model's context.
+- In the chat, `view_library` is an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview). Each bookcase has a label with its tag, and there is a button to hide them. Where the chat app allows downloads, another one saves the picture.
+- The home page shows the same room to anyone, without labels. It gets the number of notes of each tag and the order of the bookcases, never the names of the tags. The Worker keeps the numbers in memory for 5 minutes, so that reloading the page doesn't spend the free plan's daily reads.
+
+It is plain JavaScript with no libraries, in `src/library/`. The browser draws it: with 1,000 notes it takes a second or more, and the free plan gives the Worker 10 ms. `src/library.html` is the page of the widget. It stops moving when it is off screen, and for people who ask for reduced motion.
 
 ## Skills
 

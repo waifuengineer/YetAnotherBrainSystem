@@ -84,7 +84,7 @@ export async function canRegister(client: object) {
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-export function page(title: string, body: string, status = 200) {
+function page(title: string, body: string, status = 200, library = "") {
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -106,10 +106,12 @@ export function page(title: string, body: string, status = 200) {
   input { border: 1px solid var(--line); background: light-dark(#fff, #262522); color: inherit; }
   button { margin-top: .75rem; border: 0; background: light-dark(#1c1b19, #f3f2ec); color: light-dark(#fff, #1c1b19); font-weight: 600; cursor: pointer; }
   :focus-visible { outline: 3px solid #7c6cf0; outline-offset: 2px; }
+  #library { justify-self: stretch; height: min(70svh, 60rem); background: light-dark(#7fa9d6, #090818); }
+  body:has(#library) { grid-template-rows: auto 1fr; }
   .error { color: light-dark(#a3261d, #ff9a90); font-weight: 600; }
 </style>
 </head>
-<body><main>${body}</main></body>
+<body>${library && `<div id="library" data-library="${escape(library)}"></div><script src="/library.js" defer></script>`}<main>${body}</main></body>
 </html>`;
   return new Response(html, {
     status,
@@ -119,10 +121,25 @@ export function page(title: string, body: string, status = 200) {
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
       "x-frame-options": "DENY",
+      "x-robots-tag": "noindex",
       // No form-action: browsers would also apply it to the redirect back to the client, and block it.
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+      "content-security-policy": `default-src 'none'; script-src ${library ? "'self'" : "'none'"}; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`,
     },
   });
+}
+
+export function homePage(origin: string, library: string) {
+  return page(
+    "Running",
+    `<h1>YABS is running</h1>
+     <p>Connect your AI to this address:</p>
+     <p><code>${origin}/mcp</code></p>
+     <p class="soft">It will ask for your passphrase.</p>
+     <p class="soft"><small>Made by waifu_engineer. If we ever meet, you owe me <a href="https://ko-fi.com/waifu_engineer">a beer</a>.<br>
+     <a href="https://github.com/waifuengineer/YetAnotherBrainSystem">Source code and updates on GitHub</a></small></p>`,
+    200,
+    library,
+  );
 }
 
 export function setupPage() {

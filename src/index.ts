@@ -1,7 +1,10 @@
+import { env } from "cloudflare:workers";
 import { OAuthError, OAuthProvider, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import appSdk from "../node_modules/@modelcontextprotocol/ext-apps/dist/src/app-with-deps.js";
-import { authorize, canRegister, hasPassphrase, isValidBearer, page, passphraseId, setupPage } from "./login";
+import { drawing } from "./drawing";
+import { authorize, canRegister, hasPassphrase, homePage, isValidBearer, passphraseId, setupPage } from "./login";
 import { mcp } from "./mcp";
+import { getLibrary } from "./notes";
 
 declare global {
   namespace Cloudflare {
@@ -69,25 +72,35 @@ async function handleMcp(request: Request, props: Props, origin: string) {
   return mcp.fetch(request);
 }
 
-function handleRest(request: Request) {
+async function handleRest(request: Request) {
   const { pathname, origin } = new URL(request.url);
   if (pathname === "/authorize") return authorize(request);
   if (pathname === "/app-sdk.js") {
-    // The MCP Apps library for the brain widget. It holds nothing private, and the widget runs on the chat app's domain.
+    // The MCP Apps library for the library widget. It holds nothing private, and the widget runs on the chat app's domain.
     const headers = { "content-type": "text/javascript", "access-control-allow-origin": "*", "cache-control": "public, max-age=86400" };
     return new Response(appSdk, { headers });
   }
+  if (pathname === "/library.js") {
+    return new Response(drawing, { headers: { "content-type": "text/javascript", "cache-control": "public, max-age=3600" } });
+  }
   if (pathname !== "/") return new Response("Not found", { status: 404 });
   if (!hasPassphrase()) return setupPage();
-  return page(
-    "Running",
-    `<h1>YABS is running</h1>
-     <p>Connect your AI to this address:</p>
-     <p><code>${origin}/mcp</code></p>
-     <p class="soft">It will ask for your passphrase.</p>
-     <p class="soft"><small>Made by waifu_engineer. If we ever meet, you owe me <a href="https://ko-fi.com/waifu_engineer">a beer</a>.<br>
-     <a href="https://github.com/waifuengineer/YetAnotherBrainSystem">Source code and updates on GitHub</a></small></p>`,
-  );
+  // If the database fails, the page still says the address.
+  return homePage(origin, await publicLibrary().catch(() => kept.library));
+}
+
+// Anyone can open the home page, so it gets numbers and never the names of the tags.
+// It keeps them for 5 minutes, so that reloading it doesn't spend the free plan's daily reads.
+let kept = { library: "", until: 0 };
+
+async function publicLibrary() {
+  if (Date.now() > kept.until) {
+    kept.until = Date.now() + 10_000; // visits that arrive meanwhile, or right after an error, get what there is
+    const { total, tags, cases } = await getLibrary(env.DB);
+    const library = { total, tags: tags.map(({ id, notes }) => ({ id, notes })), cases };
+    kept = { library: JSON.stringify(library), until: Date.now() + 5 * 60 * 1000 };
+  }
+  return kept.library;
 }
 
 // Tokens are tied to the server's own address, which is only known once a request arrives.

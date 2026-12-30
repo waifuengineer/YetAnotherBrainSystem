@@ -7,11 +7,11 @@ import { join } from "node:path";
 export const PASSPHRASE = "correct-horse-battery-staple";
 const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" };
 
-export async function startServer(port, passphrase = PASSPHRASE) {
+export async function startServer(port, passphrase = PASSPHRASE, { tables = true } = {}) {
   const url = `http://localhost:${port}`;
   const state = mkdtempSync(join(tmpdir(), "yabs-"));
-  const migrated = spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", state], { env });
-  if (migrated.status !== 0) throw new Error(String(migrated.stderr));
+  const migrated = tables && spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", state], { env });
+  if (tables && migrated.status !== 0) throw new Error(String(migrated.stderr));
 
   let worker;
   async function start(secret) {

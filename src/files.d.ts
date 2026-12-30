@@ -6,7 +6,7 @@ declare module "*.md" {
   const text: string;
   export default text;
 }
-declare module "*/graph.js" {
+declare module "*.page.js" {
   const text: string;
   export default text;
 }

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: var(--color-background-primary, light-dark(#fff, #30302e));
+    --ink: var(--color-text-primary, light-dark(#141413, #faf9f5));
+    --soft: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6));
+    --line: var(--color-border-tertiary, light-dark(#1f1e1d26, #dedcd126));
+    --panel: var(--color-background-secondary, light-dark(#f5f4ed, #262624));
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-sans, system-ui, sans-serif); }
+  #app { padding: 12px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; margin-bottom: 8px; }
+  #status { flex: 1 1 150px; margin: 0; color: var(--soft); }
+  button { flex: none; font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
+  button:hover { background: var(--panel); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  #library { border-radius: 12px; background: light-dark(#7fa9d6, #090818); -webkit-tap-highlight-color: transparent; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <p id="status" role="status">Opening your library…</p>
+    <button id="labels" hidden>Hide labels</button>
+    <button id="save" hidden>Save picture</button>
+    <button id="expand" hidden>Expand</button>
+  </header>
+  <div id="library"></div>
+</div>
+
+<script type="module">
+{{drawing}}
+
+// ---------- The page around the drawing ----------
+
+const $ = (id) => document.getElementById(id);
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+let app, shown;
+let labels = true;
+
+const isFullscreen = () => app?.getHostContext()?.displayMode === "fullscreen";
+
+function isDay() {
+  const theme = app?.getHostContext()?.theme;
+  return theme ? theme === "light" : !systemDark.matches;
+}
+
+function open(library) {
+  $("status").textContent = library.total
+    ? `${count(library.total, "note")}, ${count(library.tags.length, "tag")}`
+    : "There are no notes yet. Ask your AI to save the first one.";
+  $("labels").hidden = !library.cases.length;
+  $("save").hidden = !app.getHostCapabilities()?.downloadFile;
+  shown = showLibrary($("library"), library, { day: isDay(), labels });
+}
+
+$("labels").onclick = () => {
+  labels = !labels;
+  $("labels").textContent = labels ? "Hide labels" : "Show labels";
+  shown.set({ labels });
+};
+
+$("save").onclick = async () => {
+  const file = { uri: "file:///my-library.png", mimeType: "image/png", blob: shown.png() };
+  $("save").disabled = true;
+  // The app asks first, and waits for the answer as long as it takes.
+  try {
+    await app.downloadFile({ contents: [{ type: "resource", resource: file }] }, { timeout: 600_000 });
+  } catch (error) {
+    $("status").textContent = `Could not save the picture. ${error.message}`;
+  }
+  $("save").disabled = false;
+};
+
+$("expand").onclick = () => app.requestDisplayMode({ mode: "fullscreen" });
+
+function fit() {
+  const library = $("library");
+  const left = innerHeight - library.offsetTop - parseFloat(getComputedStyle($("app")).paddingBottom);
+  library.style.height = `${Math.floor(isFullscreen() ? Math.max(320, left) : Math.min(library.clientWidth, 560))}px`;
+  shown?.set({ day: isDay() });
+}
+new ResizeObserver(fit).observe($("app"));
+addEventListener("resize", fit);
+systemDark.addEventListener("change", fit);
+
+// ---------- Talking to the server through the chat app ----------
+
+function applyHost() {
+  const context = app.getHostContext() ?? {};
+  const root = document.documentElement;
+  if (context.theme) root.style.colorScheme = context.theme;
+  for (const [key, value] of Object.entries(context.styles?.variables ?? {})) if (value) root.style.setProperty(key, value);
+  const inset = context.safeAreaInsets;
+  if (inset) $("app").style.padding = `${12 + inset.top}px ${12 + inset.right}px ${12 + inset.bottom}px ${12 + inset.left}px`;
+  $("expand").hidden = isFullscreen() || !context.availableDisplayModes?.includes("fullscreen");
+  fit();
+}
+
+try {
+  const { App } = await import("{{origin}}/app-sdk.js");
+  app = new App({ name: "YABS library", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
+  app.ontoolresult = async (result) => {
+    if (shown) return;
+    try {
+      // Some chat apps leave the data out, so the page asks for it.
+      if (!result.structuredContent) result = await app.callServerTool({ name: "view_library", arguments: {} });
+      if (!result.structuredContent) throw new Error(result.content?.[0]?.text ?? "");
+      open(result.structuredContent);
+    } catch (error) {
+      $("status").textContent = `Could not open your library. ${error.message}`;
+    }
+  };
+  app.onhostcontextchanged = applyHost;
+  await app.connect();
+  applyHost();
+} catch (error) {
+  $("status").textContent = `Could not open your library. ${error.message}`;
+}
+</script>
+</body>
+</html>

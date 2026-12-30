@@ -123,18 +123,72 @@ test("deletes one note and never reuses its id", async () => {
   assert.deepEqual((await call("read_notes", { ids: [5] })).notes[0].tags, ["big-data", "python", "work"]);
 });
 
-test("gives the model a count and the widget its page", async () => {
-  const result = await client.callTool({ name: "view_brain", arguments: { tags: ["Python"] } });
-  assert.equal(result.content[0].text, "4 notes, 4 tags.");
-  assert.deepEqual(result.structuredContent, { notes: 4, tags: 4, selected: ["python"] });
+test("gives the model a count and the widget its page and its data", async () => {
+  const result = await client.callTool({ name: "view_library", arguments: {} });
+  assert.match(result.content[0].text, /^4 notes, 4 tags\./);
+  // Notes 1, 5 and 6 are about python and work, so the last one opened a bookcase for each.
+  const { total, tags, cases } = result.structuredContent;
+  assert.equal(total, 4);
+  assert.deepEqual(tags.map(({ name, notes }) => [name, notes]).sort(), [["big-data", 1], ["bread", 1], ["python", 3], ["work", 3]]);
+  assert.deepEqual(cases.map((id) => tags.find((tag) => tag.id === id).name).sort(), ["python", "work"]);
+
   const { tools } = await client.listTools();
   assert.equal(tools.length, 7);
-  const uri = tools.find((tool) => tool.name === "view_brain")._meta.ui.resourceUri;
+  const uri = tools.find((tool) => tool.name === "view_library")._meta.ui.resourceUri;
   const page = (await client.readResource({ uri })).contents[0];
   assert.equal(page.mimeType, "text/html;profile=mcp-app");
   assert.deepEqual(page._meta.ui.csp.resourceDomains, [server.url]);
+  assert.doesNotMatch(page.text, /\{\{/);
   const library = page.text.match(/import\("([^"]+)"\)/)[1];
   assert.match(await (await fetch(library)).text(), / as App[,}]/);
+});
+
+test("opens a bookcase with note 3 and one more every 50", async () => {
+  const cases = async () => {
+    const { tags, cases } = (await client.callTool({ name: "view_library", arguments: {} })).structuredContent;
+    return cases.map((id) => tags.find((tag) => tag.id === id).name).filter((name) => name.startsWith("shelf"));
+  };
+  const save = async (tag, count) => {
+    for (; count > 0; count -= 20) await call("create_notes", { notes: Array(Math.min(20, count)).fill({ ...pizza, tags: [tag] }) });
+  };
+  await save("shelf-a", 2);
+  assert.deepEqual(await cases(), []);
+  await save("shelf-b", 3);
+  await save("shelf-a", 1);
+  assert.deepEqual(await cases(), ["shelf-b", "shelf-a"]);
+  await save("shelf-a", 47);
+  assert.deepEqual(await cases(), ["shelf-b", "shelf-a"]);
+  await save("shelf-a", 51);
+  assert.deepEqual(await cases(), ["shelf-b", "shelf-a", "shelf-a", "shelf-a"]);
+});
+
+test("shows the library on the home page without the names of the tags", async () => {
+  await client.close();
+  await server.restart(PASSPHRASE); // the page keeps its numbers for a few minutes
+  client = await connect("auto");
+  const names = (await call("list_tags")).tags.map(({ tag }) => tag);
+  const home = await fetch(server.url);
+  assert.equal(home.headers.get("x-robots-tag"), "noindex");
+  const html = await home.text();
+  assert.ok(html.includes(`${server.url}/mcp`));
+  const data = html.match(/data-library="([^"]+)"/)[1].replaceAll("&#34;", '"');
+  const { total, tags, cases } = JSON.parse(data);
+  assert.deepEqual([total, tags.length, cases.length], [108, names.length, 6]);
+  for (const tag of tags) assert.deepEqual(Object.keys(tag), ["id", "notes"]);
+  for (const name of names) assert.ok(!data.includes(name), name);
+  const script = await fetch(server.url + html.match(/<script src="([^"]+)"/)[1]);
+  assert.match(script.headers.get("content-type"), /javascript/);
+  assert.match(await script.text(), /data-library/);
+});
+
+test("still shows the address when the database fails", async () => {
+  const broken = await startServer(8793, PASSPHRASE, { tables: false });
+  const home = await fetch(broken.url);
+  const html = await home.text();
+  await broken.close();
+  assert.equal(home.status, 200);
+  assert.ok(html.includes(`${broken.url}/mcp`));
+  assert.doesNotMatch(html, /<script|data-library/);
 });
 
 test("serves the skills", async () => {

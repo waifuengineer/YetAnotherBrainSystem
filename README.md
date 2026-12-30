@@ -22,9 +22,9 @@ You can ask it things like:
 
 > Here's a job posting. Build me a resume from my notes.
 
-> Show me my brain.
+> Show me my library.
 
-The last one draws your notes and tags right in the chat, in the apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview). It also comes with two skills, one for taking good notes and one for building a resume, for the clients that load [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension).
+The last one draws your notes right in the chat as an old wizard's library, in the apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview). Each tag with enough notes gets a bookcase, each note is a book, and the room grows with you. There are cats. It also comes with two skills, one for taking good notes and one for building a resume, for the clients that load [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension).
 
 ## Install
 
@@ -56,6 +56,8 @@ npx wrangler secret put PASSPHRASE
 ### Check that it works
 
 Open your address in a browser, something like `https://yabs.your-name.workers.dev`. It should say that YABS is running and show the address to connect, which ends in `/mcp`.
+
+That page is public, and it also shows your library: how many notes you have and how many are in each tag, never the names of the tags.
 
 ## Connect your AI
 

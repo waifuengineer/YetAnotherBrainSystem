@@ -34,8 +34,25 @@ export async function listTags(db: D1Database) {
   return results;
 }
 
-export async function countNotes(db: D1Database) {
-  return (await db.prepare("SELECT COUNT(*) AS total FROM notes").first<number>("total")) ?? 0;
+// What the drawing needs, with no summaries and no text. See src/library/room.page.js.
+export async function getLibrary(db: D1Database) {
+  const [count, tags, cases] = await db.batch<any>([
+    db.prepare("SELECT COUNT(*) AS total FROM notes"),
+    db.prepare(
+      `SELECT t.id, t.name, COUNT(*) AS notes FROM notes_tags nt JOIN tags t ON t.id = nt.tag_id GROUP BY t.id ORDER BY t.id`,
+    ),
+    // A tag opens a bookcase with its note number 3, and one more every 50: with number 51, 101...
+    db.prepare(
+      `SELECT tag_id FROM (
+         SELECT tag_id, note_id, ROW_NUMBER() OVER (PARTITION BY tag_id ORDER BY note_id) AS number FROM notes_tags
+       ) WHERE number = 3 OR (number > 50 AND number % 50 = 1) ORDER BY note_id, tag_id`,
+    ),
+  ]);
+  return {
+    total: count.results[0].total as number,
+    tags: tags.results as { id: number; name: string; notes: number }[],
+    cases: cases.results.map((row) => row.tag_id as number),
+  };
 }
 
 // SQLite's lower() leaves letters like Á alone, so "árbol" has to look for "Árbol" and "ÁRBOL" too.

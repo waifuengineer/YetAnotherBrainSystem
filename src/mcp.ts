@@ -5,11 +5,11 @@ import { memorySkillFiles, SkillsExtension } from "@modelcontextprotocol/server/
 import { z } from "zod";
 import buildingAResume from "../skills/building-a-resume/SKILL.md";
 import takingNotes from "../skills/taking-notes/SKILL.md";
-import graph from "./graph.js";
-import brainHtml from "./brain.html";
+import { drawing } from "./drawing";
+import libraryHtml from "./library.html";
 import * as notes from "./notes";
 
-const BRAIN_URI = "ui://yabs/brain.html";
+const LIBRARY_URI = "ui://yabs/library.html";
 
 // D1 takes up to 2 MB per value, and a whole create_notes call travels as one.
 const MAX_BYTES = 1_900_000;
@@ -52,7 +52,7 @@ function checkSize(data: object) {
   }
 }
 
-const BRAIN_HTML = brainHtml.replace("{{drawing}}", () => graph);
+const LIBRARY_HTML = libraryHtml.replace("{{drawing}}", () => drawing);
 
 const skills = SkillsExtension.load(
   memorySkillFiles({
@@ -161,32 +161,30 @@ async function createServer({ requestInfo }: McpRequestContext) {
 
   registerAppTool(
     server,
-    "view_brain",
+    "view_library",
     {
-      title: "View brain",
+      title: "View library",
       description:
-        "Show the user a drawing of their notes: tags as big nodes, notes as dots joined to their tags. Only for the user to look at. You get a short count, so use the other tools to answer questions.",
-      inputSchema: z.object({
-        tags: tagList.optional().describe("Start with these tags selected."),
-      }),
+        "Show the user their notes as a drawing of an old wizard's library: bookcases are tags and books are notes. For when they ask to see their library or their notes at a glance. Only for the user to look at, so use the other tools to answer questions.",
       annotations: { readOnlyHint: true, openWorldHint: false },
-      _meta: { ui: { resourceUri: BRAIN_URI } },
+      _meta: { ui: { resourceUri: LIBRARY_URI } },
     },
-    async ({ tags = [] }) => {
-      const [total, catalog] = await Promise.all([notes.countNotes(env.DB), notes.listTags(env.DB)]);
+    async () => {
+      const library = await notes.getLibrary(env.DB);
+      const count = `${library.total} notes, ${library.tags.length} tags.`;
       return {
-        content: [{ type: "text", text: `${total} notes, ${catalog.length} tags.` }],
-        structuredContent: { notes: total, tags: catalog.length, selected: tags.map(notes.cleanTag) },
+        content: [{ type: "text", text: `${count} If this app can't show the drawing, it is also at ${origin}, without the names of the tags.` }],
+        structuredContent: library,
       };
     },
   );
 
-  registerAppResource(server, "Brain", BRAIN_URI, { description: "Drawing of the notes and their tags" }, async () => ({
+  registerAppResource(server, "Library", LIBRARY_URI, { description: "Drawing of the notes as a library" }, async () => ({
     contents: [
       {
-        uri: BRAIN_URI,
+        uri: LIBRARY_URI,
         mimeType: RESOURCE_MIME_TYPE,
-        text: BRAIN_HTML.replaceAll("{{origin}}", origin),
+        text: LIBRARY_HTML.replaceAll("{{origin}}", origin),
         _meta: {
           ui: {
             // The widget may load scripts from this server and nowhere else. See /app-sdk.js in src/index.ts.
