@@ -52,6 +52,8 @@ Bookcases are placed in the order they opened, so saving a note moves no bookcas
 
 It is plain JavaScript with no libraries, in `src/library/`. The browser draws it: with 1,000 notes it takes a second or more, and the free plan gives the Worker 10 ms. `src/library.html` is the page of the widget. It stops moving when it is off screen, and for people who ask for reduced motion.
 
+Day and night follow the light or dark theme. The weather is drawn at random each time the library opens: clear, rain, storm, snow, fog, or a rare one, which is a rainbow by day and northern lights by night. It stays outside, so the books and the labels are always easy to see. Lightning is one soft flash every 11 seconds or so, and there is none for people who ask for reduced motion.
+
 ## Skills
 
 Served through the MCP Skills extension. Not every client loads them, so the tools must work without them.

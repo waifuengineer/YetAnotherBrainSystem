@@ -11,6 +11,7 @@ function paintMoving(picture, out, time) {
     const color = RAMP[MAT[name] * 8 + clamp(level, 0, 7)];
     out[i * 4] = color >> 16; out[i * 4 + 1] = (color >> 8) & 255; out[i * 4 + 2] = color & 255;
   };
+  paintWeather(picture, out, time);
   const beat = Math.floor(time * 8);
   for (const m of picture.moving) {
     if (m.kind === "flame") {

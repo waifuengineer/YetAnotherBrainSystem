@@ -54,6 +54,8 @@ const COLORS = {
   slime: "082018 0d3a22 16602b 2b8a30 55b43a 8fda4e c8f57a f2ffc0",
   crystal: "160e38 2a1c66 47329a 6c55c8 9682e6 bdb0f8 dfd8ff ffffff",
   glass: "0c1830 15304e 245272 3c7c98 62a8b8 96cfd0 c9ebe2 f4fff6",
+  pane: "0c1830 15304e 245272 3c7c98 62a8b8 96cfd0 c9ebe2 f4fff6", // windows by day
+  darkpane: "0d1028 161d42 202f61 2f4a84 466ba4 6a92c0 9abada d0dff0", // and by night
   fire: "5a1a14 9c2f16 d9531a f5842a ffb545 ffdc74 fff3b0 ffffff",
 };
 const NAMES = Object.keys(COLORS);
@@ -212,12 +214,12 @@ function reaches(x, y, z, light, wiggle) {
 
 // Turns shapes and lights into colors. sky(sx, sy) gives the color of the pixels with nothing on them.
 // sun, when there are windows: { windows, color, power }.
-function develop({ day, sky, sun }) {
+function develop({ day, light, sky, sun }) {
   const { width, height, left, top, depth, nx, ny, nz } = pic;
   const n = width * height;
   const warm = new Float32Array(n);
   const tint = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
-  const ambient = day ? 0.52 : 0.33;
+  const ambient = (day ? 0.52 : 0.33) * light;
 
   for (let sy = 0, i = 0; sy < height; sy++)
     for (let sx = 0; sx < width; sx++, i++) {

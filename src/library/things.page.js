@@ -337,7 +337,7 @@ function gothicWindow(side, along, z, day) {
     if (v < -2 || reach > 1 || (v > WINDOW.straight && reach ** 1.7 + (v - WINDOW.straight) / (WINDOW.round + 3) > 1)) return NaN;
     if (!windowOpen(u, v)) { mat = MAT.stone; return windowOpen(u * 0.86, v) || v < 0 ? -0.1 : 0.25; }
     const pane = Math.floor((u + 40) / 10) * 7 + Math.floor(v / 10);
-    mat = day ? MAT.glass : MAT.blue;
+    mat = day ? MAT.pane : MAT.darkpane;
     const slant = (u + v + 80) % 23;
     glow = (day ? 0.78 : 0.5) + (random(pane, side) - 0.5) * 0.2 + (slant < 2 ? 0.16 : 0) + v * 0.003;
     if (v > WINDOW.straight + 1) { mat = [MAT.red, MAT.purple, MAT.yellow][Math.floor(Math.abs(u) / 3.4) % 3]; glow -= 0.05; }

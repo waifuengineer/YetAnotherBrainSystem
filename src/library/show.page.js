@@ -3,7 +3,7 @@
 const count = (n, word) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 
 // Draws the library in a box of the page and keeps it moving. A tap looks closer, and another one goes back.
-function showLibrary(frame, library, { day = false, labels = false } = {}) {
+function showLibrary(frame, library, { day = false, labels = false, weather = randomWeather() } = {}) {
   const canvas = document.createElement("canvas"), context = canvas.getContext("2d");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let room, image, size, close = false, visible = true, shape = "", waiting;
@@ -18,7 +18,7 @@ function showLibrary(frame, library, { day = false, labels = false } = {}) {
     frame.style.overflow = "hidden";
     const screen = [frame.clientWidth * dpr, frame.clientHeight * dpr];
     if (!screen[0] || !screen[1]) return;
-    room = picture(planRoom(library), { day, labels, screen });
+    room = picture(planRoom(library), { day, labels, weather, screen });
     canvas.width = room.width;
     canvas.height = room.height;
     image = context.createImageData(room.width, room.height);

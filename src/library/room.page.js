@@ -249,37 +249,8 @@ function drawSign(plan, middle, y) {
   write(small, y + 4 * size + 5 * size + 2 * size, second, "cream", 5);
 }
 
-// Smooth random hills, for the clouds.
-function noise(x, y, seed) {
-  const i = Math.floor(x), j = Math.floor(y), ease = (k) => k * k * (3 - 2 * k), u = ease(x - i), v = ease(y - j);
-  const a = random(i, j, seed), b = random(i + 1, j, seed), c = random(i, j + 1, seed), d = random(i + 1, j + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-function starrySky(day) {
-  const bands = (day ? ["#7fa9d6", "#a3c3e0", "#cfd9dc", "#f0d9b8", "#f6c79c"] : ["#090818", "#0f0d26", "#181336", "#251a47", "#372456"]).map((c) => parseInt(c.slice(1), 16));
-  const { width, height } = pic, moonX = width * 0.83, moonY = height * 0.13, r = Math.min(26, width * 0.07);
-  return (sx, sy, d) => {
-    const c = bands[Math.round(clamp((sy / height) * (bands.length - 1) + d * 0.6, 0, bands.length - 1))];
-    let color = [c >> 16, (c >> 8) & 255, c & 255];
-    const cloud = noise(sx / 90, sy / 13, 93) * 0.65 + noise(sx / 34, sy / 6, 94) * 0.35 + d * 0.07;
-    if (cloud > 0.6) color = color.map((v) => v + (day ? 20 : 8) * (cloud > 0.7 ? 2 : 1));
-    const far = Math.hypot(sx - moonX, sy - moonY);
-    if (far < r) {
-      const u = (sx - moonX) / r, v = (sy - moonY) / r;
-      if (day) return Math.hypot(u + 0.1, v + 0.1) < 0.8 ? [255, 246, 200] : [255, 226, 140];
-      const shade = Math.hypot(u + 0.45, v - 0.2) < 0.95 ? 1 : 0;
-      const hole = [[0.35, -0.3, 0.2], [-0.2, 0.35, 0.26], [0.45, 0.4, 0.14], [-0.35, -0.35, 0.14]].some(([a, b, k]) => Math.hypot(u - a, v - b) < k);
-      return hole ? [196, 186, 176] : shade ? [236, 226, 200] : [214, 202, 184];
-    }
-    if (far < r * 2.6) color = color.map((v, n) => v + Math.round((1 - far / (r * 2.6)) * 5 + d) * [6, 6, 8][n]);
-    if (!day && random(sx, sy, 91) > 0.9982) return random(sx, sy, 92) > 0.7 ? [255, 246, 214] : [150, 146, 190];
-    return color;
-  };
-}
-
 // screen is [width, height] in real pixels. The sky grows to fill it. Each drawn pixel takes a whole number of them, unless that leaves the room too small.
-function picture(plan, { day = false, labels = false, screen } = {}) {
+function picture(plan, { day = false, labels = false, weather = "clear", screen } = {}) {
   const size = CORNER + plan.bays * BAY + 4;
   const tall = Math.max(...plan.places.map((p) => p.level + 1)) * LEVEL + 22;
   const margin = 34;
@@ -303,6 +274,9 @@ function picture(plan, { day = false, labels = false, screen } = {}) {
   drawFurniture(plan);
   if (labels) for (const p of plan.places) if (p.case) label(p.side, CORNER + p.bay * BAY, p.level * LEVEL, p.case.name);
   drawSign(plan, -left, Math.round(signAt - top));
-  const sun = { windows, color: day ? [1, 0.8, 0.45] : [0.35, 0.5, 1], power: day ? 0.7 : 0.75 };
-  return { ...pic, pixels: develop({ day, sky: starrySky(day), sun }) };
+  touchOutside(weather);
+  const sky = WEATHER[weather], sun = { windows, color: day ? [1, 0.8, 0.45] : [0.35, 0.5, 1], power: (day ? 0.7 : 0.75) * sky.sun };
+  const pixels = develop({ day, light: sky.light, sky: paintSky(day, weather), sun });
+  if (weather === "fog") fogOver(pixels, day);
+  return { ...pic, day, weather, pixels };
 }
