@@ -26,6 +26,16 @@ You can ask it things like:
 
 The last one draws your notes right in the chat as an old wizard's library, in the apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview). Each tag with enough notes gets a bookcase, each note is a book, and the room grows with you. The weather outside changes each time. There are cats. It also comes with two skills, one for taking good notes and one for building a resume, for the clients that load [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension).
 
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="images/10-notes.png" alt="A small stone room on a floating rock, by day, with three bookcases, a fireplace and a cat"><br>10 notes</td>
+    <td align="center" width="50%"><img src="images/100-notes.png" alt="A tower with three floors of labeled bookcases on a snowy night"><br>100 notes</td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><img src="images/1000-notes.png" alt="A huge library, many floors high, under the northern lights, with a dragon asleep on its gold"><br>1,000 notes</td>
+  </tr>
+</table>
+
 ## Install
 
 You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account. Then pick one way.
