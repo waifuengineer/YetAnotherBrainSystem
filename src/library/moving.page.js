@@ -1,5 +1,5 @@
 // ---------- What moves ----------
-// Paints fire, bubbles and blinking eyes over the finished picture.
+// Paints the sky, the weather, who lives there, fire, bubbles and blinking eyes over the finished picture.
 
 function paintMoving(picture, out, time) {
   const { width, height, left, top, depth } = picture;
@@ -11,7 +11,9 @@ function paintMoving(picture, out, time) {
     const color = RAMP[MAT[name] * 8 + clamp(level, 0, 7)];
     out[i * 4] = color >> 16; out[i * 4 + 1] = (color >> 8) & 255; out[i * 4 + 2] = color & 255;
   };
+  paintMovingSky(picture, out, time);
   paintWeather(picture, out, time);
+  paintLife(picture, out, time, set);
   const beat = Math.floor(time * 8);
   for (const m of picture.moving) {
     if (m.kind === "flame") {

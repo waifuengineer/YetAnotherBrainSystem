@@ -2,22 +2,26 @@
 // A tag with 3 notes gets a bookcase, and another one each time it fills up. See getLibrary in src/notes.ts.
 // The bookcases are placed in the order they opened, so new notes add to the room and move nothing.
 
-// Places on the walls, in the order they open. They never change place.
-const PLACES = [];
-for (let level = 0; level < 9; level++)
-  for (let bay = 0; bay < 24; bay++)
-    for (const side of [0, 1]) {
-      let kind = "case";
-      if (side === 1 && bay === 0 && level === 0) kind = "fireplace";
-      else if (side === 0 && bay === 5 && level === 0) kind = "portal";
-      else if (side === 1 ? bay % 4 === 1 : bay % 4 === 3) kind = "window";
-      PLACES.push({ side, bay, level, kind, order: bay + level * 2.3 + side * 0.4 });
-    }
-PLACES.sort((a, b) => a.order - b.order);
+// Places on the walls, in the order they open. A new floor costs as much as that many bays.
+function wallPlaces(floorCost, floors) {
+  const places = [];
+  for (let level = 0; level < floors; level++)
+    for (let bay = 0; bay < 24; bay++)
+      for (const side of [0, 1]) {
+        let kind = "case";
+        if (side === 1 && bay === 0 && level === 0) kind = "fireplace";
+        else if (side === 0 && bay === 5 && level === 0) kind = "portal";
+        else if (side === 1 ? bay % 4 === 1 : bay % 4 === 3) kind = "window";
+        places.push({ side, bay, level, kind, order: bay + level * floorCost + side * 0.4 });
+      }
+  return places.sort((a, b) => a.order - b.order);
+}
+const WIDE_PLACES = wallPlaces(2.3, 9), TALL_PLACES = wallPlaces(1.1, 14);
 
 // tags: [{ id, notes, name }], where the name is only for the labels.
 // cases: the id of the tag of each bookcase, in the order they opened.
-function planRoom({ total, tags, cases: opened }) {
+// tall: a tower instead of a wide room, for a phone.
+function planRoom({ total, tags, cases: opened }, tall = false) {
   const byId = new Map(tags.map((tag) => [tag.id, { ...tag, seed: hashText(String(tag.id)), cases: 0 }]));
   const cases = opened.map((id) => {
     const tag = byId.get(id), first = PER_CASE * tag.cases++;
@@ -26,7 +30,7 @@ function planRoom({ total, tags, cases: opened }) {
 
   const places = [];
   let used = 0;
-  for (const place of PLACES) {
+  for (const place of tall ? TALL_PLACES : WIDE_PLACES) {
     if (place.order > 1.4 && used >= cases.length) break;
     places.push(place.kind === "case" ? { ...place, case: cases[used++] } : place);
   }
@@ -102,6 +106,11 @@ function drawWalls(plan, windows, day) {
       if (side) box(from, -9, h, length, 12, 4, MAT.stone, 0.18); else box(-9, from, h, 12, length, 4, MAT.stone, 0.18);
       for (let n = bay ? 2 : 14; n < length - 6; n += 12) if (side) box(from + n, -8, h + 4, 7, 9, 6, MAT.stone, bricks); else box(-8, from + n, h + 4, 9, 7, 6, MAT.stone, bricks);
     }
+  // The chimney of the fireplace
+  const roof = LEVEL * (1 + Math.max(...plan.places.filter((p) => p.side === 1 && p.bay === 0).map((p) => p.level))) + 10;
+  box(26, -8, roof, 13, 9, 13, MAT.brick, bricks);
+  box(25, -9, roof + 13, 15, 11, 3, MAT.stone, 0.1);
+  pic.chimney = { x: 32, y: -4, z: roof + 16 };
   // A pillar in the corner
   const top = LEVEL * (1 + Math.max(...plan.places.filter((p) => p.bay === 0).map((p) => p.level)));
   box(0, 0, 0, 12, 12, top, MAT.stone, bricks);
@@ -162,8 +171,9 @@ function drawFurniture(plan) {
   gift(100, 2, 5, (x, y) => telescope(x, y, 0));
   gift(200, 4.1, 2.1, (x, y) => { roundRug(x, y, 24, "blue"); orrery(x, y, 1); });
   gift(300, 1, 5, (x, y) => chest(x, y, 0));
-  gift(1000, 4.9, 4.9, (x, y) => dragon(x, y, 0));
-  if (total >= 1000) for (const key of ["3,4", "4,3", "5,4", "4,5", "5,5", "3,5", "5,3", "5,6", "6,5", "6,4", "4,6"]) taken.add(key);
+  const den = [4.9, 3.9].find((k) => hasTile(bays, Math.round(k), Math.round(k))); // where there is floor
+  if (den) gift(1000, den, den, (x, y) => dragon(x, y, 0));
+  if (total >= 1000) for (const key of ["4,4", "3,4", "4,3", "5,4", "4,5", "5,5", "3,5", "5,3", "5,6", "6,5", "6,4", "4,6"]) taken.add(key);
 
   for (let i = 1; i < bays; i++)
     for (let j = 1; j < bays; j++) {
@@ -253,19 +263,19 @@ function drawSign(plan, middle, y) {
 function picture(plan, { day = false, labels = false, weather = "clear", screen } = {}) {
   const size = CORNER + plan.bays * BAY + 4;
   const tall = Math.max(...plan.places.map((p) => p.level + 1)) * LEVEL + 22;
-  const margin = 34;
+  const margin = 16;
   let left = -size - margin, top = -tall - margin - 14;
   let edge = 0; // the lowest point of the floor on the screen, in the middle
   for (let i = 0; i < plan.bays; i++) if (hasTile(plan.bays, i, i)) edge = CORNER + (i + 1) * BAY;
   const signAt = edge + 26 + plan.bays * 2;
   const signHigh = plan.bays > 8 ? 92 : plan.bays > 3 ? 55 : 35;
-  let bottom = Math.max(size / 2 + 60, signAt + signHigh) + margin * 0.8;
+  let bottom = Math.max(size / 2 + 60, signAt + signHigh) + margin * 1.4;
   if (screen) {
-    const fits = Math.min(screen[0] / (-2 * left), screen[1] / (bottom - top)), scale = Math.floor(fits) / fits < 0.8 ? fits : Math.floor(fits);
-    const extra = Math.max(0, screen[1] / scale - (bottom - top));
+    const fits = Math.min(screen[0] / (-2 * left), screen[1] / (bottom - top)), scale = Math.floor(fits) / fits < 0.88 ? fits : Math.floor(fits);
+    const extra = clamp(screen[1] / scale - (bottom - top), 0, 3 * (bottom - top)); // a very thin frame gets no more sky than this
     left = -Math.ceil(Math.max(-left, screen[0] / scale / 2));
     top -= Math.round(extra * 0.55);
-    bottom += Math.round(extra * 0.45);
+    bottom += Math.ceil(extra * 0.45) + 2; // never short of the frame
   }
   pic = createPicture(2 * -left, Math.ceil(bottom - top), left, top, size + 8, tall);
   const windows = [];
@@ -275,8 +285,9 @@ function picture(plan, { day = false, labels = false, weather = "clear", screen 
   if (labels) for (const p of plan.places) if (p.case) label(p.side, CORNER + p.bay * BAY, p.level * LEVEL, p.case.name);
   drawSign(plan, -left, Math.round(signAt - top));
   touchOutside(weather);
-  const sky = WEATHER[weather], sun = { windows, color: day ? [1, 0.8, 0.45] : [0.35, 0.5, 1], power: (day ? 0.7 : 0.75) * sky.sun };
-  const pixels = develop({ day, light: sky.light, sky: paintSky(day, weather), sun });
+  const { light, sun: shine } = WEATHER[weather], sun = { windows, color: day ? [1, 0.8, 0.45] : [0.35, 0.5, 1], power: (day ? 0.7 : 0.75) * shine };
+  const pixels = develop({ day, light, sky: paintSky(day, weather), sun });
   if (weather === "fog") fogOver(pixels, day);
-  return { ...pic, day, weather, pixels };
+  const life = makeLife(plan);
+  return { ...pic, day, weather, clouds: makeClouds(day, weather), life, pixels };
 }

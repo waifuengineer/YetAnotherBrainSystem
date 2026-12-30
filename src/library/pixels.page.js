@@ -79,6 +79,7 @@ function createPicture(width, height, left, top, size, tall) {
     nx: new Float32Array(n), ny: new Float32Array(n), nz: new Float32Array(n),
     lights: [],
     moving: [],
+    cats: [],
   };
 }
 
@@ -217,7 +218,7 @@ function reaches(x, y, z, light, wiggle) {
 function develop({ day, light, sky, sun }) {
   const { width, height, left, top, depth, nx, ny, nz } = pic;
   const n = width * height;
-  const warm = new Float32Array(n);
+  const warm = (pic.warm = new Float32Array(n)); // the light without its color
   const tint = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
   const ambient = (day ? 0.52 : 0.33) * light;
 

@@ -106,12 +106,22 @@ function page(title: string, body: string, status = 200, library = "") {
   input { border: 1px solid var(--line); background: light-dark(#fff, #262522); color: inherit; }
   button { margin-top: .75rem; border: 0; background: light-dark(#1c1b19, #f3f2ec); color: light-dark(#fff, #1c1b19); font-weight: 600; cursor: pointer; }
   :focus-visible { outline: 3px solid #7c6cf0; outline-offset: 2px; }
-  #library { justify-self: stretch; height: min(70svh, 60rem); background: light-dark(#7fa9d6, #090818); }
-  body:has(#library) { grid-template-rows: auto 1fr; }
+  /* The home page is the library, as tall as it can be, with a few words below. On a wide screen they go at the side. */
+  #library { overflow: hidden; background: light-dark(#7fa9d6, #090818); -webkit-tap-highlight-color: transparent; }
+  .home { height: 100svh; min-height: 28rem; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); place-items: stretch; font-size: .8125rem; }
+  .home main { width: auto; padding: .75rem 1rem 1rem; text-align: center; }
+  .home h1 { font-size: 1rem; margin: 0 0 .25rem; }
+  .home p { margin: 0 0 .35rem; }
+  .home code { display: inline-block; font-size: .875rem; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: .4rem; user-select: all; }
+  @media (orientation: landscape) {
+    .home { min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(12rem, 22vw, 19rem); }
+    .home main { align-self: center; max-height: 100%; box-sizing: border-box; overflow-y: auto; padding: 1rem 1.5rem; text-align: left; }
+    .home p { margin-bottom: .75rem; }
+  }
   .error { color: light-dark(#a3261d, #ff9a90); font-weight: 600; }
 </style>
 </head>
-<body>${library && `<div id="library" data-library="${escape(library)}"></div><script src="/library.js" defer></script>`}<main>${body}</main></body>
+<body${library && ' class="home"'}>${library && `<div id="library" data-library="${escape(library)}"></div><script src="/library.js" defer></script>`}<main>${body}</main></body>
 </html>`;
   return new Response(html, {
     status,
@@ -135,7 +145,7 @@ export function homePage(origin: string, library: string) {
      <p>Connect your AI to this address:</p>
      <p><code>${origin}/mcp</code></p>
      <p class="soft">It will ask for your passphrase.</p>
-     <p class="soft"><small>Made by waifu_engineer. If we ever meet, you owe me <a href="https://ko-fi.com/waifu_engineer">a beer</a>.<br>
+     <p class="soft"><small>Made by waifu_engineer. If we ever meet, you owe me <a href="https://ko-fi.com/waifu_engineer">a beer</a>.
      <a href="https://github.com/waifuengineer/YetAnotherBrainSystem">Source code and updates on GitHub</a></small></p>`,
     200,
     library,

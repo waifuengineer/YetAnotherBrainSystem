@@ -10,15 +10,14 @@
     --bg: var(--color-background-primary, light-dark(#fff, #30302e));
     --ink: var(--color-text-primary, light-dark(#141413, #faf9f5));
     --soft: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6));
-    --line: var(--color-border-tertiary, light-dark(#1f1e1d26, #dedcd126));
     --panel: var(--color-background-secondary, light-dark(#f5f4ed, #262624));
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-sans, system-ui, sans-serif); }
   #app { padding: 12px; }
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 36px; margin-bottom: 8px; }
-  #status { flex: 1 1 150px; margin: 0; color: var(--soft); }
-  button { flex: none; font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
+  footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding-top: 8px; }
+  #status { margin: 0; padding-bottom: 8px; color: var(--soft); }
+  button { flex: none; font: inherit; font-size: 13px; color: var(--soft); background: none; border: 0; border-radius: 8px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
   button:hover { background: var(--panel); }
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   [hidden] { display: none !important; }
@@ -27,13 +26,13 @@
 </head>
 <body>
 <div id="app">
-  <header>
-    <p id="status" role="status">Opening your library…</p>
+  <p id="status" role="status">Opening your library…</p>
+  <div id="library"></div>
+  <footer id="buttons">
     <button id="labels" hidden>Hide labels</button>
     <button id="save" hidden>Save picture</button>
     <button id="expand" hidden>Expand</button>
-  </header>
-  <div id="library"></div>
+  </footer>
 </div>
 
 <script type="module">
@@ -46,6 +45,12 @@ const systemDark = matchMedia("(prefers-color-scheme: dark)");
 let app, shown;
 let labels = true;
 
+function say(text) {
+  $("status").textContent = text;
+  $("status").hidden = !text;
+  fit();
+}
+
 const isFullscreen = () => app?.getHostContext()?.displayMode === "fullscreen";
 
 function isDay() {
@@ -54,9 +59,8 @@ function isDay() {
 }
 
 function open(library) {
-  $("status").textContent = library.total
-    ? `${count(library.total, "note")}, ${count(library.tags.length, "tag")}`
-    : "There are no notes yet. Ask your AI to save the first one.";
+  // The sign in the drawing already says how many notes there are.
+  say(library.total ? "" : "There are no notes yet. Ask your AI to save the first one.");
   $("labels").hidden = !library.cases.length;
   $("save").hidden = !app.getHostCapabilities()?.downloadFile;
   shown = showLibrary($("library"), library, { day: isDay(), labels });
@@ -71,11 +75,12 @@ $("labels").onclick = () => {
 $("save").onclick = async () => {
   const file = { uri: "file:///my-library.png", mimeType: "image/png", blob: shown.png() };
   $("save").disabled = true;
+  say("");
   // The app asks first, and waits for the answer as long as it takes.
   try {
     await app.downloadFile({ contents: [{ type: "resource", resource: file }] }, { timeout: 600_000 });
   } catch (error) {
-    $("status").textContent = `Could not save the picture. ${error.message}`;
+    say(`Could not save the picture. ${error.message}`);
   }
   $("save").disabled = false;
 };
@@ -84,7 +89,7 @@ $("expand").onclick = () => app.requestDisplayMode({ mode: "fullscreen" });
 
 function fit() {
   const library = $("library");
-  const left = innerHeight - library.offsetTop - parseFloat(getComputedStyle($("app")).paddingBottom);
+  const left = innerHeight - library.offsetTop - $("buttons").offsetHeight - parseFloat(getComputedStyle($("app")).paddingBottom);
   library.style.height = `${Math.floor(isFullscreen() ? Math.max(320, left) : Math.min(library.clientWidth, 560))}px`;
   shown?.set({ day: isDay() });
 }
@@ -116,14 +121,14 @@ try {
       if (!result.structuredContent) throw new Error(result.content?.[0]?.text ?? "");
       open(result.structuredContent);
     } catch (error) {
-      $("status").textContent = `Could not open your library. ${error.message}`;
+      say(`Could not open your library. ${error.message}`);
     }
   };
   app.onhostcontextchanged = applyHost;
   await app.connect();
   applyHost();
 } catch (error) {
-  $("status").textContent = `Could not open your library. ${error.message}`;
+  say(`Could not open your library. ${error.message}`);
 }
 </script>
 </body>

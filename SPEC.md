@@ -43,16 +43,20 @@ Reading takes three calls: the tag catalog, the summaries for some tags, then th
 
 ## Drawing the library
 
-The library is for showing off, not for finding notes. It is an isometric room in pixel art, the kind an old wizard would have. A tag with 3 notes opens a bookcase, and one more for every 50 notes after that. Each note is a book on the bookcase of each of its tags, and the books of smaller tags lie in piles. The number of notes also brings things in: a cauldron at 10, a telescope at 100, a dragon at 1,000.
+The library is for showing off, not for finding notes. It is an isometric room in pixel art, the kind an old wizard would have. A tag with 3 notes opens a bookcase, and one more for every 50 notes after that. Each note is a book on the bookcase of each of its tags, and the books of smaller tags lie in piles. The number of notes also brings things in, once there is floor for them: a cauldron from 10 notes, a telescope from 100, a dragon from 1,000.
+
+On a wide screen the bookcases spread along the walls. On a tall one, like a phone, they go up and the room is a tower. In both, new notes add bookcases and move none.
+
+Somebody lives there. A cat walks around the furniture, naps and jumps to the windows, and it likes to be petted: tap it. A broom sweeps, a book flies out of its shelf now and then, and a raven, or an owl at night, brings a letter. All of it depends only on the time, so nothing is kept between one frame and the next.
 
 Bookcases are placed in the order they opened, so saving a note moves no bookcase. Deleting notes or changing their tags can. There is room for about 300.
 
 - In the chat, `view_library` is an [MCP App](https://modelcontextprotocol.io/extensions/apps/overview). Each bookcase has a label with its tag, and there is a button to hide them. Where the chat app allows downloads, another one saves the picture.
-- The home page shows the same room to anyone, without labels. It gets the number of notes of each tag and the order of the bookcases, never the names of the tags. The Worker keeps the numbers in memory for 5 minutes, so that reloading the page doesn't spend the free plan's daily reads.
+- The home page shows the same room to anyone, without labels. It is most of the page: as tall as it can be with the address below, or at the left of the address on a wide screen. It gets the number of notes of each tag and the order of the bookcases, never the names of the tags. The Worker keeps the numbers in memory for 5 minutes, so that reloading the page doesn't spend the free plan's daily reads.
 
-It is plain JavaScript with no libraries, in `src/library/`. The browser draws it: with 1,000 notes it takes a second or more, and the free plan gives the Worker 10 ms. `src/library.html` is the page of the widget. It stops moving when it is off screen, and for people who ask for reduced motion.
+It is plain JavaScript with no libraries, in `src/library/`. The browser draws it: with 1,000 notes it takes a second or more, and the free plan gives the Worker 10 ms. `src/library.html` is the page of the widget. It paints 10 times a second, and 5 after two minutes without touching the page. It stops when it is off screen, and for people who ask for reduced motion.
 
-Day and night follow the light or dark theme. The weather is drawn at random each time the library opens: clear, rain, storm, snow, fog, or a rare one, which is a rainbow by day and northern lights by night. It stays outside, so the books and the labels are always easy to see. Lightning is one soft flash every 11 seconds or so, and there is none for people who ask for reduced motion.
+Day and night follow the light or dark theme. The weather is drawn at random each time the library opens: clear, rain, storm, snow, fog, or a rare one, which is a rainbow by day and northern lights by night. It stays outside, so the books and the labels are always easy to see. The clouds drift, the stars twinkle and once in a while one falls. Lightning is one soft flash every 11 seconds or so, and there is none for people who ask for reduced motion.
 
 ## Skills
 

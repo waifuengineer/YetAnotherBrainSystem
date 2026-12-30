@@ -672,6 +672,7 @@ function cat(x, y, z, pose, coat, flip = false) {
   const key = { ...CAT_COATS[coat % CAT_COATS.length], k: ["black", -0.35] };
   tube(x, y, z, 0.6, 6, 6, MAT.black, -0.5, false); // its shadow
   sprite(x + 3, y + 3, z, rows, key, flip);
+  pic.cats.push({ x, y, z });
   if (pose !== "sleep") pic.moving.push({ kind: "blink", x: x + 3, y: y + 3, z, rows, coat: key, flip, seed: Math.floor(x * 3 + y + z) });
   else pic.moving.push({ kind: "zzz", x: x + 3, y: y + 3, z: z + 13, seed: Math.floor(x + y) });
 }
