@@ -1,73 +1,111 @@
 // ---------- The room ----------
-// A tag with 3 notes gets a bookcase, and another one each time it fills up. See getLibrary in src/notes.ts.
-// The bookcases are placed in the order they opened, so new notes add to the room and move nothing.
+// Every section of tags has its own bookcases, side by side. See getLibrary in src/notes.ts.
 
-// Places on the walls, in the order they open. A new floor costs as much as that many bays.
+// The walls: two sides, with bays and floors. Things go in the places that cost less first, and a new floor costs as much as that many bays.
 function wallPlaces(floorCost, floors) {
   const places = [];
   for (let level = 0; level < floors; level++)
-    for (let bay = 0; bay < 24; bay++)
+    for (let bay = 0; bay < 40; bay++)
       for (const side of [0, 1]) {
         let kind = "case";
         if (side === 1 && bay === 0 && level === 0) kind = "fireplace";
         else if (side === 0 && bay === 5 && level === 0) kind = "portal";
         else if (side === 1 ? bay % 4 === 1 : bay % 4 === 3) kind = "window";
-        places.push({ side, bay, level, kind, order: bay + level * floorCost + side * 0.4 });
+        places.push({ side, bay, level, kind, cost: bay + level * floorCost + side * 0.4 });
       }
-  return places.sort((a, b) => a.order - b.order);
+  return places.sort((a, b) => a.cost - b.cost);
 }
-const WIDE_PLACES = wallPlaces(2.3, 9), TALL_PLACES = wallPlaces(1.1, 14);
+const WIDE_PLACES = wallPlaces(2.3, 14), TALL_PLACES = wallPlaces(1.1, 20);
+const placeKey = (side, bay, level) => `${side},${bay},${level}`;
 
-// tags: [{ id, notes, name }], where the name is only for the labels.
-// cases: the id of the tag of each bookcase, in the order they opened.
-// tall: a tower instead of a wide room, for a phone.
-function planRoom({ total, tags, cases: opened }, tall = false) {
-  const byId = new Map(tags.map((tag) => [tag.id, { ...tag, seed: hashText(String(tag.id)), cases: 0 }]));
-  const cases = opened.map((id) => {
-    const tag = byId.get(id), first = PER_CASE * tag.cases++;
-    return { name: tag.name, tag: tag.seed, first, books: Math.min(PER_CASE, tag.notes - first) };
-  });
-
-  const places = [];
-  let used = 0;
-  for (const place of tall ? TALL_PLACES : WIDE_PLACES) {
-    if (place.order > 1.4 && used >= cases.length) break;
-    places.push(place.kind === "case" ? { ...place, case: cases[used++] } : place);
+// The books of each section, tag by tag. The oldest section goes first, and the tags with no section go last.
+function groupBooks(tags) {
+  const sections = new Map();
+  for (const tag of tags) {
+    const key = tag.section || "";
+    if (!sections.has(key)) sections.set(key, { name: tag.section || "misc", color: sections.size * 5, books: [] });
+    const section = sections.get(key), color = section.color++; // so the next one is never the same
+    for (let number = 0; number < tag.notes; number++) section.books.push({ tag: color, number: number + tag.id * 1000 });
   }
-  let bays = 1 + Math.max(...places.map((p) => p.bay));
-
-  // Loose books, for the tags that are still small. The floor grows if they don't fit.
-  const loose = [...byId.values()].filter((tag) => !tag.cases).flatMap((tag) => Array.from({ length: tag.notes }, (_, number) => ({ tag: tag.seed, number })));
-  let spots = pileSpots(bays);
-  while (loose.length > spots.length * PER_PILE && bays < 22) spots = pileSpots(++bays);
-  const high = Math.max(loose.length > 12 ? PER_PILE : 3, Math.ceil(loose.length / spots.length));
-  const piles = [];
-  for (let n = 0; n < loose.length; n += high) piles.push({ at: spots[piles.length], books: loose.slice(n, n + high) });
-  return { total, tagCount: tags.length, places, bays, piles };
+  const misc = sections.get("");
+  sections.delete("");
+  return misc ? [...sections.values(), misc] : [...sections.values()];
 }
 
-const PER_PILE = 6;
+// tags: [{ id, notes, section, name }]. The home page gets no names of tags, and sections as numbers if their names are private.
+// tall: a tower instead of a wide room, for a phone.
+function planRoom({ total, tags }, tall = false) {
+  const wall = tall ? TALL_PLACES : WIDE_PLACES, at = new Map(wall.map((place) => [placeKey(place.side, place.bay, place.level), place]));
+  const cases = new Map(), kept = new Set(); // the bookcases by place, and the places that belong to a section
 
-// Where the loose books go: on the table, near the walls, and then in the corners of the floor tiles.
-function pileSpots(bays) {
-  const spots = [[59, 53, 14], [51, 64, 14], [82, 40, 0], [40, 80, 0]];
-  for (let far = 4; far < bays * 2; far++)
-    for (let i = 1; i < far; i++) {
-      const j = far - i;
-      if (hasTile(bays, i, j)) spots.push([CORNER + i * BAY, CORNER + j * BAY, 0]);
+  // The places for a block of bookcases with its first one here, row by row, or nothing if it doesn't fit. A window can be in between.
+  const block = ({ side, bay, level }, wide, high) => {
+    const spots = [];
+    for (let up = level; up < level + high; up++)
+      for (let b = bay, n = 0; n < wide; b++) {
+        const place = at.get(placeKey(side, b, up)), below = placeKey(side, b, up - 1);
+        if (place?.kind === "window") continue;
+        if (place?.kind !== "case" || kept.has(place)) return null;
+        if (up && up === level && at.get(below).kind === "case" && !cases.has(below)) return null; // nothing under it
+        spots.push(place);
+        n++;
+      }
+    // No lonely towers: what goes over others needs its neighbor, away from the corner, to be almost as high.
+    const steep = level && spots.some((spot) => {
+      const near = at.get(placeKey(side, spot.bay + 1, 0))?.kind === "window" ? spot.bay + 2 : spot.bay + 1, up = spot.level - (tall ? 5 : 2);
+      return up > 0 && !cases.has(placeKey(side, near, up)) && !spots.includes(at.get(placeKey(side, near, up)));
+    });
+    return steep ? null : spots;
+  };
+
+  const sections = groupBooks(tags).map((section, number) => {
+    // Room for 1, 2, 4, 6, 9, 12, 16... bookcases, so that most new ones have their place waiting and move nothing
+    let size = 1;
+    for (let step = 2; size * PER_CASE < section.books.length; step++) size = Math.floor((step + 1) ** 2 / 4);
+    return { ...section, number, size };
+  });
+  // The big ones hold up the small ones
+  for (const { name, books, number: section, size } of sections.sort((a, b) => b.size - a.size)) {
+    let best = null, least = Infinity;
+    for (let high = 1; high <= size; high++) {
+      const wide = size / high;
+      if (wide % 1 || Math.max(wide, high) > 4 * Math.min(wide, high)) continue;
+      for (const place of wall) {
+        if (place.cost >= least) break;
+        const spots = place.kind === "case" && block(place, wide, high), cost = spots && Math.max(...spots.map((spot) => spot.cost));
+        if (spots && cost < least) [best, least] = [spots, cost];
+      }
     }
-  return spots;
+    best?.forEach((place, n) => {
+      kept.add(place);
+      const some = books.slice(n * PER_CASE, (n + 1) * PER_CASE);
+      if (some.length) cases.set(placeKey(place.side, place.bay, place.level), { name, section, books: some, shelves: Math.max(2, Math.ceil(some.length / PER_SHELF)) });
+    });
+  }
+
+  // All the ground floor, the bookcases over it, and the windows next to them
+  const filled = wall.filter((place) => cases.has(placeKey(place.side, place.bay, place.level)));
+  const floor = [[1000, 7, 8], [200, 6, 7], [100, 5, 6], [30, 4, 4], [0, 3, 2]].find(([notes]) => total >= notes); // it also grows with the notes
+  const bays = Math.max(floor[1], ...filled.map((place) => place.bay + 1)), reach = Math.max(floor[2], Math.ceil(bays * 0.75));
+  const places = wall.filter(({ side, bay, level, kind }) => {
+    if (bay >= bays) return false;
+    if (!level || cases.has(placeKey(side, bay, level))) return true;
+    return kind === "window" && [bay - 1, bay + 1].some((b) => cases.has(placeKey(side, b, level)));
+  }).map((place) => ({ ...place, case: cases.get(placeKey(place.side, place.bay, place.level)) }));
+  return { total, tagCount: tags.length, places, bays, reach };
 }
 
-const hasTile = (bays, i, j) => i >= 0 && j >= 0 && i < bays && j < bays && (i + j <= Math.max(2, Math.ceil(bays * 0.75)) || i < 1 || j < 1);
+// The floor covers the corner of the room and a strip along the walls.
+const hasTile = ({ bays, reach }, i, j) => i >= 0 && j >= 0 && i < bays && j < bays && (i + j <= reach || i < 1 || j < 1);
 const spot = (i, j) => [CORNER + (i + 0.5) * BAY, CORNER + (j + 0.5) * BAY];
 
-function drawFloor(bays) {
+function drawFloor(plan) {
+  const { bays } = plan;
   for (let i = 0; i < bays; i++)
     for (let j = 0; j < bays; j++) {
-      if (!hasTile(bays, i, j)) continue;
+      if (!hasTile(plan, i, j)) continue;
       const x = i ? CORNER + i * BAY : -7, y = j ? CORNER + j * BAY : -7, w = CORNER + (i + 1) * BAY - x, d = CORNER + (j + 1) * BAY - y;
-      const endX = !hasTile(bays, i + 1, j), endY = !hasTile(bays, i, j + 1);
+      const endX = !hasTile(plan, i + 1, j), endY = !hasTile(plan, i, j + 1);
       box(x, y, -4, w, d, 4, MAT.floor, planks);
       if (endX) box(x + w, y, -5, 3, d + (endY ? 3 : 0), 6, MAT.stone, bricks);
       if (endY) box(x, y + d, -5, w, 3, 6, MAT.stone, bricks);
@@ -77,7 +115,7 @@ function drawFloor(bays) {
       for (let u = 0; u < 6; u++)
         for (let v = 0; v < 6; v++) {
           const px = CORNER + i * BAY + u * step, py = CORNER + j * BAY + v * step, side = Math.abs(px - py) / (bays * BAY);
-          const front = (hasTile(bays, i + 1, j) ? 3 : 0) + (hasTile(bays, i, j + 1) ? 3 : 0);
+          const front = (hasTile(plan, i + 1, j) ? 3 : 0) + (hasTile(plan, i, j + 1) ? 3 : 0);
           const deep = 8 + front * 3 + Math.max(0, 1 - side * 1.3) * (22 + bays * 9) + (random(px >> 3, py >> 3, 41) + random(px, py, 40)) * (6 + bays);
           box(px, py, -15 - deep, step, step, deep, MAT.rock, (a, b, z, face) => (random(Math.floor((face ? a : b) / 3), Math.floor(z / 5), face) - 0.5) * 0.35 + (random(px, py, 42) - 0.5) * 0.35, false);
           if (bays > 3 && random(px, py, 43) > 0.985 && (endX || endY)) crystals(px + 4, py + 4, -14 - deep * 0.8, px + py);
@@ -94,7 +132,7 @@ function drawLadders(plan, level) {
     ladder(side, CORNER + Math.max(...windows.map((p) => p.bay)) * BAY + 33, 36, (level - 1) * LEVEL, LEVEL + 4);
     found = true;
   }
-  if (!found) ladder(0, 31, 36, (level - 1) * LEVEL, LEVEL + 4, 4); // a thin one in the corner
+  if (!found && plan.places.some((p) => p.level === level && p.bay === 0)) ladder(0, 31, 36, (level - 1) * LEVEL, LEVEL + 4, 4); // a thin one in the corner
 }
 
 function drawWalls(plan, windows, day) {
@@ -134,7 +172,8 @@ function drawWalls(plan, windows, day) {
     if (place.kind === "fireplace") fireplace(z);
     else if (place.kind === "portal") portal(side, along, z);
     else if (place.kind === "window") { windows.push(gothicWindow(side, along, z, day)); if (level) plant(...wallSpot(side, along + 10, 10), z, bay + level, 0.8); }
-    else if (place.case) bookcase(side, along, z, place.case.tag, place.case.books, place.case.first);
+    else if (place.case) bookcase(side, along, z, place.case);
+    else if ((bay + side) % 2) { painting(side, along + 9, z + 44, bay); painting(side, along + 9, z + 64, bay + 1); }
     else emptyBay(side, along, z, bay);
     // Where there is no balcony with lanterns, a tall candle on the floor.
     if (level === 0 && bay > 1 && bay % 2 === 0 && !plan.places.some((p) => p.side === side && p.bay === bay && p.level === 1)) candlestick(...wallSpot(side, along + 6, 20), 0, 84);
@@ -144,22 +183,22 @@ function drawWalls(plan, windows, day) {
 const FILLERS = ["reading", "plant", "candles", "crates", "lectern", "reading", "statue", "barrel", "plants"];
 
 function drawFurniture(plan) {
-  const { total, bays, piles } = plan;
-  const taken = new Set(["1,1", "3,2", "5,2", "4,1", "4,3", "2,4", "1,4", "1,6"]); // the last ones leave air around the big things
+  const { total, bays } = plan;
+  const taken = new Set(["1,1", "3,2", "5,2", "4,1", "4,3", "1,4", "1,6"]); // the last ones leave air around the big things
   // Draws a gift if there are enough notes and the room already reaches that place.
   const gift = (notes, i, j, draw) => {
-    if (!hasTile(bays, Math.floor(i), Math.floor(j))) return;
+    if (!hasTile(plan, Math.floor(i), Math.floor(j))) return;
     taken.add(Math.floor(i) + "," + Math.floor(j));
     if (total >= notes) draw(...spot(i, j));
   };
 
-  // The first corner: a table with the loose books and a cat, from the first note.
+  // The first corner: a table and a cat, from the first note.
   roundRug(62, 62, 23);
   table(58, 58, 1, 26, 22, 13);
   candle(49, 51, 14, 7, 74, 0.72);
   openBook(64, 63, 14);
   cat(84, 64, 0, "sit", 0);
-  for (const { at, books } of piles) pile(...at, books);
+  if (total >= 5) pile(59, 53, 14, [3, 1, 4].map((tag) => ({ tag, number: tag })));
 
   gift(10, 2.05, 0.9, (x, y) => cauldron(x, y, 0));
   gift(20, 0.9, 2.05, (x, y) => { longRug(x, y, 44, 32); armchair(x - 6, y - 1, 1); candlestick(x - 12, y + 13, 1); });
@@ -168,16 +207,16 @@ function drawFurniture(plan) {
   gift(50, 0.9, 2.05, (x, y) => cat(x - 1, y - 1, 13, "sleep", 1));
   gift(60, 1, 2.95, (x, y) => alchemyTable(x, y, 0));
   gift(70, 0.3, 3.2, (x, y) => cat(x, y, 0, "loaf", 2));
-  gift(100, 2, 5, (x, y) => telescope(x, y, 0));
+  gift(100, 2, 4, (x, y) => telescope(x, y, 0));
   gift(200, 4.1, 2.1, (x, y) => { roundRug(x, y, 24, "blue"); orrery(x, y, 1); });
   gift(300, 1, 5, (x, y) => chest(x, y, 0));
-  const den = [4.9, 3.9].find((k) => hasTile(bays, Math.round(k), Math.round(k))); // where there is floor
+  const den = [4.9, 3.9].find((k) => hasTile(plan, Math.round(k), Math.round(k))); // where there is floor
   if (den) gift(1000, den, den, (x, y) => dragon(x, y, 0));
   if (total >= 1000) for (const key of ["4,4", "3,4", "4,3", "5,4", "4,5", "5,5", "3,5", "5,3", "5,6", "6,5", "6,4", "4,6"]) taken.add(key);
 
   for (let i = 1; i < bays; i++)
     for (let j = 1; j < bays; j++) {
-      if (!hasTile(bays, i, j) || taken.has(i + "," + j) || i + j < 5) continue;
+      if (!hasTile(plan, i, j) || taken.has(i + "," + j) || i + j < 5) continue;
       const kind = FILLERS[(i * 4 + j * 7 + ((i * j) % 3)) % FILLERS.length], seed = i * 31 + j, [x, y] = spot(i, j);
       if (kind === "reading") { longRug(x + 4, y, 34, 34, seed % 2 ? "red" : "teal"); readingTable(x, y, seed); if (seed % 3 === 0) cat(x + 3, y + 1, 14, "sleep", seed); }
       else if (kind === "plant") { plant(x, y, 0, seed, 1.5); }
@@ -193,16 +232,18 @@ function drawFurniture(plan) {
   // Carpets along the walls
   if (bays > 5) for (const side of [0, 1]) wallCarpet(side, CORNER + 4 * BAY, (bays - 4) * BAY - 8);
 
-  // Cats that got further with more notes
-  const high = plan.places.filter((p) => p.case && !plan.places.some((q) => q.side === p.side && q.bay === p.bay && q.level === p.level + 1));
-  high.forEach((p, n) => {
-    const at = CORNER + p.bay * BAY + 10, z = p.level * LEVEL + CASE_HIGH, luck = random(p.bay, p.level, p.side + 80);
-    if (n % 3 === 1 && total >= 50) cat(...wallSpot(p.side, at + 6, 6), z, luck > 0.5 ? "sleep" : "sit", p.bay + p.level + 3, p.side === 0);
-    else if (luck > 0.6) scrolls(...wallSpot(p.side, at, 7), z, n);
-    else if (luck > 0.35) { bottle(...wallSpot(p.side, at, 8), z, "orange", 1.4); bottle(...wallSpot(p.side, at + 9, 8), z, "slime", 1.2); }
-    else plant(...wallSpot(p.side, at + 6, 7), z, n, 0.7);
+  // What there is over the bookcases: the low ones have wall to spare, and the highest ones a lot of air.
+  plan.places.filter((p) => p.case).forEach((p, n) => {
+    const { shelves } = p.case, along = CORNER + p.bay * BAY, z = p.level * LEVEL + caseHigh(shelves), luck = random(p.bay, p.level, p.side + 80);
+    const free = !plan.places.some((q) => q.side === p.side && q.bay === p.bay && q.level === p.level + 1);
+    if (shelves > 3 && !free) return;
+    if (shelves < 4) painting(p.side, along + 9, p.level * LEVEL + 70, p.bay + p.level * 3 + p.side * 2);
+    if (n % 3 === 1) cat(...wallSpot(p.side, along + 16, 6), z, luck > 0.5 ? "sleep" : "sit", p.bay + p.level + 3, p.side === 0);
+    else if (luck > 0.6 && shelves > 3) scrolls(...wallSpot(p.side, along + 10, 7), z, n);
+    else if (luck > 0.4) { bottle(...wallSpot(p.side, along + 10, 8), z, "orange", 1.4); bottle(...wallSpot(p.side, along + 19, 8), z, "slime", 1.2); }
+    else plant(...wallSpot(p.side, along + (shelves > 3 ? 16 : 28), 7), z, n, shelves > 3 ? 0.7 : 0.5);
   });
-  if (total >= 150 && bays > 3) owl(...wallSpot(1, CORNER + 1.5 * BAY + 16, 30), LEVEL + 14);
+  if (total >= 150 && plan.places.some((p) => p.side === 1 && p.level === 1 && p.bay === 1)) owl(...wallSpot(1, CORNER + 1.5 * BAY + 16, 30), LEVEL + 14);
 }
 
 function wallCarpet(side, along, length) {
@@ -266,7 +307,7 @@ function picture(plan, { day = false, labels = false, weather = "clear", screen 
   const margin = 16;
   let left = -size - margin, top = -tall - margin - 14;
   let edge = 0; // the lowest point of the floor on the screen, in the middle
-  for (let i = 0; i < plan.bays; i++) if (hasTile(plan.bays, i, i)) edge = CORNER + (i + 1) * BAY;
+  for (let i = 0; i < plan.bays; i++) if (hasTile(plan, i, i)) edge = CORNER + (i + 1) * BAY;
   const signAt = edge + 26 + plan.bays * 2;
   const signHigh = plan.bays > 8 ? 92 : plan.bays > 3 ? 55 : 35;
   let bottom = Math.max(size / 2 + 60, signAt + signHigh) + margin * 1.4;
@@ -279,7 +320,7 @@ function picture(plan, { day = false, labels = false, weather = "clear", screen 
   }
   pic = createPicture(2 * -left, Math.ceil(bottom - top), left, top, size + 8, tall);
   const windows = [];
-  drawFloor(plan.bays);
+  drawFloor(plan);
   drawWalls(plan, windows, day);
   drawFurniture(plan);
   if (labels) for (const p of plan.places) if (p.case) label(p.side, CORNER + p.bay * BAY, p.level * LEVEL, p.case.name);

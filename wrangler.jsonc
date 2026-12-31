@@ -5,6 +5,8 @@
   "compatibility_date": "2026-12-01",
   // Needed to fetch the documents OAuth clients identify themselves with.
   "compatibility_flags": ["global_fetch_strictly_public"],
+  // Keeps the variables you add in the dashboard, like SHOW_SECTIONS.
+  "keep_vars": true,
   "workers_dev": true,
   "preview_urls": false,
   // No ids here: Cloudflare creates both the first time you deploy.

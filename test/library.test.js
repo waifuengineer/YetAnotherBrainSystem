@@ -7,56 +7,93 @@ const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 const parts = ["pixels", "things", "room", "sky", "weather", "life", "moving"].map((name) => read(`library/${name}.page.js`));
 const { MAT, planRoom, picture, paintMoving, labelText, countBooks, WEATHER, randomWeather, lightning, isSolid, onWalk, catAt } = new Function(`${parts.join("\n")}
   let books = 0, last;
-  const upright = book, flat = flatBook;
+  const upright = book, flat = flatBook, decoration = pile;
   book = (...place) => { const key = place.slice(-2).join(); if (key !== last) books++; last = key; upright(...place); }; // a leaning book has several parts
   flatBook = (...place) => { books++; flat(...place); };
+  pile = (...place) => { const before = books; decoration(...place); books = before; };
   const countBooks = (library) => { books = 0; last = ""; picture(planRoom(library)); return books; };
   return { MAT, planRoom, picture, paintMoving, labelText, countBooks, WEATHER, randomWeather, lightning, isSolid, onWalk, catAt };`)();
 
-// Notes come one by one with 1 to 3 tags, always the same ones.
+// Notes come one by one with 1 to 3 tags, always the same ones. The tags are in 7 sections, and some in none.
 function sample(total) {
-  const tags = new Map(), cases = [];
+  const tags = new Map();
   for (let note = 1; note <= total; note++) {
-    const some = new Set([note % 7, (note * note) % 23, note % 5 ? 0 : (note * 13) % 61]);
-    for (const id of some) {
-      const tag = tags.get(id) ?? { id, name: `tag-${id}`, notes: 0 };
+    for (const id of new Set([note % 7, (note * note) % 23, note % 5 ? 0 : (note * 13) % 61])) {
+      const tag = tags.get(id) ?? { id, name: `tag-${id}`, section: id % 8 ? `section-${id % 8}` : null, notes: 0 };
       tags.set(id, tag);
       tag.notes++;
-      if (tag.notes === 3 || (tag.notes > 50 && tag.notes % 50 === 1)) cases.push(id);
     }
   }
-  return { total, tags: [...tags.values()], cases };
+  return { total, tags: [...tags.values()].sort((a, b) => a.id - b.id) };
 }
+const booksOf = ({ tags }) => tags.reduce((sum, tag) => sum + tag.notes, 0);
+const casesOf = (plan) => plan.places.filter((place) => place.case);
 
-test("new notes add bookcases and move none", () => {
-  const place = (p) => [p.side, p.bay, p.level, p.kind, p.case?.name, p.case?.first].join();
+test("every section has its bookcases together, and all its books", () => {
+  for (const total of [1, 5, 17, 100, 1000, 3000])
+    for (const tall of [false, true]) {
+      const library = sample(total), cases = casesOf(planRoom(library, tall));
+      assert.equal(cases.reduce((sum, place) => sum + place.case.books.length, 0), booksOf(library), `${total} notes`);
+      for (const section of new Set(cases.map((place) => place.case.section))) {
+        const mine = cases.filter((place) => place.case.section === section);
+        assert.equal(new Set(mine.map((place) => place.side)).size, 1, "on one wall");
+        for (const place of mine) {
+          // The next one is at its side, with a window or a corner of the room between them at most, or on the next floor.
+          const near = mine.some((other) => other !== place && Math.abs(other.bay - place.bay) + 2 * Math.abs(other.level - place.level) <= 2);
+          assert.ok(mine.length === 1 || near, `${total} notes, section ${section}`);
+        }
+      }
+    }
+});
+
+test("a section with thousands of books still fits", () => {
+  for (const books of [1000, 3000, 6000, 8000])
+    for (const tall of [false, true]) {
+      const cases = casesOf(planRoom({ total: books, tags: [{ id: 1, section: null, notes: books }] }, tall));
+      assert.equal(cases.reduce((sum, place) => sum + place.case.books.length, 0), books, `${books} books`);
+    }
+});
+
+test("a bookcase has as many shelves as it needs, and nothing hangs in the air", () => {
   for (const tall of [false, true]) {
-    let before = planRoom(sample(1), tall).places;
+    const cases = casesOf(planRoom(sample(1000), tall));
+    for (const { side, bay, level, case: { books, shelves } } of cases) {
+      assert.ok(shelves >= 2 && shelves <= 5 && books.length <= shelves * 10 && (shelves === 2 || books.length > (shelves - 1) * 10));
+      assert.ok(!level || (side === 1 && !bay && level === 1) || (side === 0 && bay === 5 && level === 1) || cases.some((other) => other.side === side && other.bay === bay && other.level === level - 1));
+    }
+  }
+});
+
+test("most new notes move no bookcase", () => {
+  for (const tall of [false, true]) {
+    const where = (plan) => new Map(casesOf(plan).map((place) => [`${place.case.section} ${place.case.name} ${place.side},${place.bay},${place.level}`, true]));
+    let before = where(planRoom(sample(1), tall)), moves = 0;
     for (let total = 2; total <= 1000; total++) {
-      const now = planRoom(sample(total), tall).places;
-      before.forEach((p, n) => assert.ok(place(now[n]) === place(p) || (p.kind === "case" && !p.case), `${total} notes, place ${n}`));
+      const now = where(planRoom(sample(total), tall));
+      if ([...before.keys()].some((key) => !now.has(key))) moves++;
       before = now;
     }
+    assert.ok(moves < 45, String(moves));
   }
 });
 
 test("draws one book for each note of each tag", () => {
   for (const total of [1, 5, 80, 1000]) {
     const library = sample(total);
-    assert.equal(countBooks(library), library.tags.reduce((sum, tag) => sum + tag.notes, 0));
+    assert.equal(countBooks(library), booksOf(library));
   }
 });
 
 test("draws any library, with labels and without them", () => {
-  const tiny = (count) => ({ total: count, tags: Array.from({ length: count }, (_, id) => ({ id, name: `t${id}`, notes: 1 })), cases: [] });
-  const oneTag = { total: 1000, tags: [{ id: 1, name: "work", notes: 1000 }], cases: Array(20).fill(1) };
-  for (const library of [{ total: 0, tags: [], cases: [] }, tiny(1), tiny(1000), oneTag]) {
+  const tiny = (count) => ({ total: count, tags: Array.from({ length: count }, (_, id) => ({ id, name: `t${id}`, section: id % 2 ? `s${id}` : null, notes: 1 })) });
+  const oneTag = { total: 1000, tags: [{ id: 1, name: "work", section: "work", notes: 1000 }] };
+  for (const library of [{ total: 0, tags: [] }, tiny(1), tiny(1000), oneTag]) {
     const drawn = picture(planRoom(library), { labels: true, day: true, screen: [800, 600] });
     assert.equal(drawn.pixels.length, drawn.width * drawn.height * 4);
     paintMoving(drawn, drawn.pixels, 1);
   }
   const nameless = sample(80);
-  for (const tag of nameless.tags) delete tag.name;
+  for (const tag of nameless.tags) { delete tag.name; tag.section = +(tag.section ?? "0").slice(-1); }
   picture(planRoom(nameless));
 });
 

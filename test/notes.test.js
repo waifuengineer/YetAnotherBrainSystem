@@ -46,6 +46,7 @@ test("creates several notes and returns their ids in order", async () => {
   const created = await call("create_notes", { notes: [acme, pizza, globex] });
   assert.deepEqual(created.ids, [1, 2, 3]);
   assert.deepEqual(created.new_tags.sort(), ["big-data", "python", "recipes", "work"]);
+  assert.match(created.next, /update_tags/);
   const { notes } = await call("read_notes", { ids: [1, 2, 3] });
   assert.deepEqual(notes.map((note) => note.text), [acme.text, pizza.text, globex.text]);
   assert.deepEqual(notes.map((note) => note.tags), [["python", "work"], ["recipes"], ["big-data", "python", "work"]]);
@@ -68,11 +69,23 @@ test("saves nothing when one note is invalid", async () => {
 
 test("counts notes per tag", async () => {
   assert.deepEqual((await call("list_tags")).tags, [
-    { tag: "python", notes: 2 },
-    { tag: "work", notes: 2 },
-    { tag: "big-data", notes: 1 },
-    { tag: "recipes", notes: 1 },
+    { tag: "python", section: null, notes: 2 },
+    { tag: "work", section: null, notes: 2 },
+    { tag: "big-data", section: null, notes: 1 },
+    { tag: "recipes", section: null, notes: 1 },
   ]);
+});
+
+test("puts tags in sections and takes them out", async () => {
+  const sections = async () => Object.fromEntries((await call("list_tags")).tags.map(({ tag, section }) => [tag, section]));
+  const updated = await call("update_tags", { tags: [{ tag: "#Python", section: "Code" }, { tag: "Big Data", section: "#code" }] });
+  assert.deepEqual(updated, { updated: 2, joined: [] });
+  assert.deepEqual(await sections(), { "big-data": "code", python: "code", recipes: null, work: null });
+  await call("update_tags", { tags: [{ tag: "big-data", section: "MISC" }] });
+  assert.deepEqual(await sections(), { "big-data": null, python: "code", recipes: null, work: null });
+  await assert.rejects(call("update_tags", { tags: [{ tag: "work", section: "x" }, { tag: "nothing", section: "x" }] }), /don't exist: nothing\. Nothing was changed/);
+  for (const wrong of [[], [{ tag: "python", section: " # " }], [{ tag: "python" }]]) await assert.rejects(call("update_tags", { tags: wrong }));
+  assert.deepEqual(await sections(), { "big-data": null, python: "code", recipes: null, work: null });
 });
 
 test("searches by any tag and by every word, without the text", async () => {
@@ -106,7 +119,7 @@ test("says which ids do not exist", async () => {
 test("replaces a note whole", async () => {
   const before = (await call("read_notes", { ids: [2] })).notes[0];
   const updated = await call("update_note", { id: 2, summary: "Sourdough", text: "New", tags: ["bread", "bread"] });
-  assert.deepEqual(updated, { id: 2, tags: ["bread"], new_tags: ["bread"] });
+  assert.deepEqual([updated.id, updated.tags, updated.new_tags], [2, ["bread"], ["bread"]]);
   const after = (await call("read_notes", { ids: [2] })).notes[0];
   assert.deepEqual([after.summary, after.text, after.tags], ["Sourdough", "New", ["bread"]]);
   assert.equal(after.created_at, before.created_at);
@@ -126,14 +139,12 @@ test("deletes one note and never reuses its id", async () => {
 test("gives the model a count and the widget its page and its data", async () => {
   const result = await client.callTool({ name: "view_library", arguments: {} });
   assert.match(result.content[0].text, /^4 notes, 4 tags\./);
-  // Notes 1, 5 and 6 are about python and work, so the last one opened a bookcase for each.
-  const { total, tags, cases } = result.structuredContent;
+  const { total, tags } = result.structuredContent;
   assert.equal(total, 4);
-  assert.deepEqual(tags.map(({ name, notes }) => [name, notes]).sort(), [["big-data", 1], ["bread", 1], ["python", 3], ["work", 3]]);
-  assert.deepEqual(cases.map((id) => tags.find((tag) => tag.id === id).name).sort(), ["python", "work"]);
+  assert.deepEqual(tags.map(({ name, section, notes }) => [name, section, notes]).sort(), [["big-data", null, 1], ["bread", null, 1], ["python", "code", 3], ["work", null, 3]]);
 
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 8);
   const uri = tools.find((tool) => tool.name === "view_library")._meta.ui.resourceUri;
   const page = (await client.readResource({ uri })).contents[0];
   assert.equal(page.mimeType, "text/html;profile=mcp-app");
@@ -146,39 +157,67 @@ test("gives the model a count and the widget its page and its data", async () =>
   assert.match(await script.text(), / as App[,}]/);
 });
 
-test("opens a bookcase with note 3 and one more every 50", async () => {
-  const cases = async () => {
-    const { tags, cases } = (await client.callTool({ name: "view_library", arguments: {} })).structuredContent;
-    return cases.map((id) => tags.find((tag) => tag.id === id).name).filter((name) => name.startsWith("shelf"));
-  };
-  const save = async (tag, count) => {
-    for (; count > 0; count -= 20) await call("create_notes", { notes: Array(Math.min(20, count)).fill({ ...pizza, tags: [tag] }) });
-  };
-  await save("shelf-a", 2);
-  assert.deepEqual(await cases(), []);
-  await save("shelf-b", 3);
-  await save("shelf-a", 1);
-  assert.deepEqual(await cases(), ["shelf-b", "shelf-a"]);
-  await save("shelf-a", 47);
-  assert.deepEqual(await cases(), ["shelf-b", "shelf-a"]);
-  await save("shelf-a", 51);
-  assert.deepEqual(await cases(), ["shelf-b", "shelf-a", "shelf-a", "shelf-a"]);
+test("renames tags, joins them and trades their names", async () => {
+  const save = (tags) => call("create_notes", { notes: [{ ...pizza, tags }] });
+  const ids = [];
+  for (const tags of [["js", "web"], ["javascript", "js"], ["javascript"], ["old", "web"]]) ids.push(...(await save(tags)).ids);
+  const tagsOf = async () => (await call("read_notes", { ids })).notes.map((note) => note.tags);
+  const section = async (name) => (await call("list_tags")).tags.find(({ tag }) => tag === name)?.section;
+  await call("update_tags", { tags: [{ tag: "js", section: "a" }, { tag: "javascript", section: "b" }, { tag: "old", section: "c" }] });
+
+  // The one that had the name keeps its section, and a note with both keeps one.
+  assert.deepEqual(await call("update_tags", { tags: [{ tag: "js", name: "JavaScript" }] }), { updated: 1, joined: [{ tag: "js", into: "javascript" }] });
+  assert.deepEqual(await tagsOf(), [["javascript", "web"], ["javascript"], ["javascript"], ["old", "web"]]);
+  assert.deepEqual([await section("javascript"), await section("js")], ["b", undefined]);
+
+  // A new name keeps the section, also when a tag with no notes had that name.
+  await call("update_tags", { tags: [{ tag: "old", name: "new" }] });
+  assert.equal(await section("new"), "c");
+  await call("update_tags", { tags: [{ tag: "new", name: "web", section: "d" }, { tag: "web", name: "new" }] });
+  assert.deepEqual(await tagsOf(), [["javascript", "new"], ["javascript"], ["javascript"], ["new", "web"]]);
+  assert.deepEqual([await section("web"), await section("new")], ["d", null]);
+  assert.deepEqual((await call("update_tags", { tags: [{ tag: "web", name: "both" }, { tag: "new", name: "both" }] })).joined.length, 1);
+  assert.deepEqual(await tagsOf(), [["both", "javascript"], ["javascript"], ["javascript"], ["both"]]);
+
+  // The same tag twice adds up, and calls at the same time don't undo each other.
+  await call("update_tags", { tags: [{ tag: "both", section: "e" }, { tag: "both", name: "one" }] });
+  assert.equal(await section("one"), "e");
+  const many = ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"];
+  ids.push(...(await save(many)).ids);
+  await Promise.all(many.map((tag) => call("update_tags", { tags: [{ tag, section: `s-${tag}` }] })));
+  for (const tag of many) assert.equal(await section(tag), `s-${tag}`);
+  for (const id of ids) await call("delete_note", { id });
 });
 
-test("shows the library on the home page without the names of the tags", async () => {
-  await client.close();
-  await server.restart(PASSPHRASE); // the page keeps its numbers for a few minutes
-  client = await connect("auto");
+test("shows sections on the home page, or hides them, and never the names of the tags", async () => {
+  await call("update_tags", { tags: [{ tag: "bread", section: `<b>"kitchen"` }] });
   const names = (await call("list_tags")).tags.map(({ tag }) => tag);
-  const home = await fetch(server.url);
+  let home, html, data;
+  // The page keeps its library for a few minutes, and a new start forgets it.
+  async function open(...vars) {
+    await client.close();
+    await server.restart(PASSPHRASE, ...vars);
+    client = await connect("auto");
+    home = await fetch(server.url);
+    html = await home.text();
+    data = html.match(/data-library="([^"]+)"/)[1].replace(/&#(\d+);/g, (_, code) => String.fromCharCode(code));
+    for (const name of names) assert.ok(!html.includes(name), name);
+    const { total, labels, tags } = JSON.parse(data);
+    assert.deepEqual([total, tags.length], [4, names.length]);
+    for (const tag of tags) assert.deepEqual(Object.keys(tag), ["id", "notes", "section"]);
+    return { labels, sections: tags.map((tag) => tag.section).sort() };
+  }
+
+  for (const off of ["false", "False", "no"]) {
+    assert.deepEqual(await open("--var", `SHOW_SECTIONS:${off}`), { labels: false, sections: [0, 0, 1, 2] }, off);
+    for (const section of ["code", "kitchen"]) assert.ok(!data.includes(section), section);
+  }
+  for (const on of [["--var", "SHOW_SECTIONS: True"], ["--var", "SHOW_SECTIONS:"], []]) {
+    assert.deepEqual(await open(...on), { labels: true, sections: [`<b>"kitchen"`, "code", null, null] });
+    assert.ok(!html.includes("<b>"));
+  }
   assert.equal(home.headers.get("x-robots-tag"), "noindex");
-  const html = await home.text();
   assert.ok(html.includes(`${server.url}/mcp`));
-  const data = html.match(/data-library="([^"]+)"/)[1].replaceAll("&#34;", '"');
-  const { total, tags, cases } = JSON.parse(data);
-  assert.deepEqual([total, tags.length, cases.length], [108, names.length, 6]);
-  for (const tag of tags) assert.deepEqual(Object.keys(tag), ["id", "notes"]);
-  for (const name of names) assert.ok(!data.includes(name), name);
   const script = await fetch(server.url + html.match(/<script src="([^"]+)"/)[1]);
   assert.match(script.headers.get("content-type"), /javascript/);
   assert.match(script.url, /library\.js\?v=\w{4,}$/);
@@ -189,6 +228,26 @@ test("shows the library on the home page without the names of the tags", async (
   for (const old of ["/library.js", "/library.js?v=old", "/app-sdk.js?v=old"]) {
     assert.equal((await fetch(server.url + old)).headers.get("cache-control"), "no-store", old);
   }
+});
+
+test("works on a table with no sections until the update adds them, and keeps every note", async () => {
+  const before = await call("read_notes", { ids: [1, 2, 5, 6] });
+  await client.close();
+  await server.sql("ALTER TABLE tags DROP COLUMN section; DELETE FROM d1_migrations WHERE name = '0002_sections.sql'");
+  await server.restart(PASSPHRASE);
+  client = await connect("auto");
+  const { tags } = await call("list_tags");
+  assert.deepEqual([tags.length, tags.every((tag) => tag.section === null)], [4, true]);
+  assert.match(await (await fetch(server.url)).text(), /data-library/);
+  assert.equal((await client.callTool({ name: "view_library", arguments: {} })).structuredContent.total, 4);
+  const { ids } = await call("create_notes", { notes: [{ ...pizza, tags: ["bread", "oven"] }] });
+  await assert.rejects(call("update_tags", { tags: [{ tag: "bread", section: "kitchen" }] }));
+
+  server.migrate();
+  assert.deepEqual(await call("read_notes", { ids: [1, 2, 5, 6] }), before);
+  assert.deepEqual((await call("read_notes", { ids })).notes[0].tags, ["bread", "oven"]);
+  assert.deepEqual(await call("update_tags", { tags: [{ tag: "bread", section: "kitchen" }] }), { updated: 1, joined: [] });
+  assert.equal((await call("list_tags")).tags.find(({ tag }) => tag === "bread").section, "kitchen");
 });
 
 test("still shows the address when the database fails", async () => {

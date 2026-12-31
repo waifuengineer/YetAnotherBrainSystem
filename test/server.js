@@ -10,14 +10,18 @@ const env = { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false", WRANGLER_
 export async function startServer(port, passphrase = PASSPHRASE, { tables = true } = {}) {
   const url = `http://localhost:${port}`;
   const state = mkdtempSync(join(tmpdir(), "yabs-"));
-  const migrated = tables && spawnSync("npx", ["wrangler", "d1", "migrations", "apply", "DB", "--local", "--persist-to", state], { env });
-  if (tables && migrated.status !== 0) throw new Error(String(migrated.stderr));
+  function d1(...args) {
+    const done = spawnSync("npx", ["wrangler", "d1", ...args, "--local", "--persist-to", state], { env });
+    if (done.status !== 0) throw new Error(String(done.stderr));
+  }
+  const migrate = () => d1("migrations", "apply", "DB");
+  if (tables) migrate();
 
   let worker;
-  async function start(secret) {
+  async function start(secret, vars = []) {
     worker = spawn(
       "npx",
-      ["wrangler", "dev", "--port", port, "--inspector-port", port + 1000, "--persist-to", state, "--var", `PASSPHRASE:${secret}`],
+      ["wrangler", "dev", "--port", port, "--inspector-port", port + 1000, "--persist-to", state, "--var", `PASSPHRASE:${secret}`, ...vars],
       { env, detached: true, stdio: process.env.DEBUG ? "inherit" : "ignore" },
     );
     for (let i = 0; i < 60; i++) {
@@ -39,10 +43,12 @@ export async function startServer(port, passphrase = PASSPHRASE, { tables = true
   await start(passphrase);
   return {
     url,
-    // Same data, another passphrase.
-    async restart(secret) {
+    migrate,
+    sql: (command) => d1("execute", "DB", "--command", command),
+    // Same data, another passphrase or more variables.
+    async restart(secret, ...vars) {
       await stop();
-      await start(secret);
+      await start(secret, vars);
     },
     async close() {
       await stop();

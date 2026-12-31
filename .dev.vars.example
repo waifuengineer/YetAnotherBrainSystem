@@ -1,2 +1,5 @@
 # At least 16 characters
 PASSPHRASE=
+
+# true or false
+SHOW_SECTIONS=true

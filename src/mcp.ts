@@ -18,11 +18,12 @@ const INSTRUCTIONS = `YABS holds the user's personal notes in markdown.
 
 To answer from the notes: 1) list_tags to see the catalog, 2) search_notes with the tags that fit, which returns summaries only, 3) read_notes with the ids worth reading in full.
 
-Before saving, call list_tags and reuse the tags that exist. The summary is what later searches show, so it must say what the note is about on its own, with the year when there is one.`;
+Before saving, call list_tags and reuse the tags that exist. The summary is what later searches show, so it must say what the note is about on its own, with the year when there is one.
 
-const tagList = z
-  .array(z.string().max(60).refine((tag) => notes.cleanTag(tag) !== "", "A tag can't be empty"))
-  .max(20);
+Each tag has a section, like "work" or "recipes", which is its bookcase in the user's library. After a save makes new tags, give them one with update_tags. Anyone can see the names of the sections on YABS's home page, so keep them broad and neutral.`;
+
+const tagName = z.string().max(60).refine((tag) => notes.cleanTag(tag) !== "", "It can't be empty");
+const tagList = z.array(tagName).max(20);
 
 const note = z.object({
   summary: z
@@ -38,6 +39,12 @@ const note = z.object({
     "Tags to find it by. Reuse tags from list_tags before inventing one. Saved in lowercase with dashes instead of spaces.",
   ),
 });
+
+// A save can't know the right bookcase of a tag it just made, and the AI can.
+function saved<T extends { new_tags: string[] }>(result: T) {
+  if (!result.new_tags.length) return json(result);
+  return json({ ...result, next: "The new tags have no section yet. Give them one with update_tags, and reuse the sections in list_tags. Their names are public, so nothing private in them." });
+}
 
 const noteId = z.number().int().positive();
 
@@ -74,7 +81,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
     {
       title: "List tags",
       description:
-        "Get every tag in the user's notes, with how many notes each one has. Call it first, both to look something up and before saving a note.",
+        "Get every tag in the user's notes, with its section and how many notes it has. Call it first, both to look something up and before saving a note.",
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => json({ tags: await notes.listTags(env.DB) }),
@@ -123,7 +130,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
     },
     async (input) => {
       checkSize(input.notes);
-      return json(await notes.createNotes(env.DB, input.notes));
+      return saved(await notes.createNotes(env.DB, input.notes));
     },
   );
 
@@ -140,7 +147,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
       checkSize(input);
       const updated = await notes.updateNote(env.DB, id, input);
       if (!updated) throw new Error(`There is no note ${id}. Nothing was changed.`);
-      return json(updated);
+      return saved(updated);
     },
   );
 
@@ -159,13 +166,44 @@ async function createServer({ requestInfo }: McpRequestContext) {
     },
   );
 
+  server.registerTool(
+    "update_tags",
+    {
+      title: "Update tags",
+      description:
+        "Change the section of some tags, their name, or both. All or nothing. A section groups tags of the same kind, and it is a bookcase in the user's library: python and rust go in 'code', bread and desserts in 'recipes'. After a save makes new tags, give each one a section. Call list_tags first and reuse its sections. Keep them few and broad, 5 to 10 for all the tags. You choose the section, no need to ask the user. The names of the sections are public: anyone can see them on YABS's home page, unless the user turned that off. So use neutral words, never a person, a client, a company or anything private, and leave a tag in 'misc' when in doubt. Rename a tag only when the user asks for it: it changes on every note at once, and with the name of a tag that exists the two become one, which can't be undone.",
+      inputSchema: z.object({
+        tags: z
+          .array(
+            z
+              .object({
+                tag: tagName.describe("A tag from list_tags."),
+                section: tagName
+                  .optional()
+                  .describe("One short word, up to 8 letters so it fits on the bookcase. Anyone can see it. 'misc' for a tag that goes with no other, or when in doubt."),
+                name: tagName.optional().describe("The new name. Leave it out to keep the one it has."),
+              })
+              .refine((change) => change.section || change.name, "Send a section, a name or both"),
+          )
+          .min(1)
+          .max(200),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ tags }) => {
+      const result = await notes.updateTags(env.DB, tags);
+      if (result.missing) throw new Error(`These tags don't exist: ${result.missing.join(", ")}. Nothing was changed.`);
+      return json(result);
+    },
+  );
+
   registerAppTool(
     server,
     "view_library",
     {
       title: "View library",
       description:
-        "Show the user their notes as a drawing of an old wizard's library: bookcases are tags and books are notes. For when they ask to see their library or their notes at a glance. Only for the user to look at, so use the other tools to answer questions.",
+        "Show the user their notes as a drawing of an old wizard's library: each section of tags has its bookcases, and books are notes. For when they ask to see their library or their notes at a glance. Only for the user to look at, so use the other tools to answer questions.",
       annotations: { readOnlyHint: true, openWorldHint: false },
       _meta: { ui: { resourceUri: LIBRARY_URI } },
     },
@@ -173,7 +211,7 @@ async function createServer({ requestInfo }: McpRequestContext) {
       const library = await notes.getLibrary(env.DB);
       const count = `${library.total} notes, ${library.tags.length} tags.`;
       return {
-        content: [{ type: "text", text: `${count} If this app can't show the drawing, it is also at ${origin}, without the names of the tags.` }],
+        content: [{ type: "text", text: `${count} If this app can't show the drawing, it is also at ${origin}.` }],
         structuredContent: library,
       };
     },

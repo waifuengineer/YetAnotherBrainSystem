@@ -43,4 +43,11 @@ Write markdown, in the user's language, and keep every fact they gave: names, nu
 
 ## After you save
 
-Tell the user what you saved in one line, and name any tag that is new.
+If the save made new tags, put them in a section with `update_tags`. A section is a bookcase in the user's library, and it holds tags of the same kind: `python` and `rust` go in `code`, `bread` and `desserts` in `recipes`.
+
+- Reuse the sections that `list_tags` shows. Make a new one only when none fits and other tags could go there too.
+- Keep them few and broad, 5 to 10 in all, with one short word each.
+- Anyone can see the names of the sections on YABS's home page, unless the user turned that off. Use neutral words like `work` or `recipes`, never a person, a client, a company or anything private. When in doubt, leave the tag in `misc`.
+- You choose the section. Rename a tag or join two only when the user asks, because joining can't be undone.
+
+Then tell the user what you saved in one line, and name any tag that is new.

@@ -60,8 +60,8 @@ const LEATHERS = [
 ];
 
 function leather(tag, book) {
-  const [main, other] = LEATHERS[Math.abs(tag) % LEATHERS.length], luck = random(tag, book, 1);
-  return MAT[luck < 0.62 ? main : luck < 0.84 ? other : luck < 0.92 ? "brown" : "cream"];
+  const [main, other] = LEATHERS[tag % LEATHERS.length], luck = random(tag, book, 1);
+  return MAT[luck < 0.76 ? main : luck < 0.95 ? other : "cream"];
 }
 
 // A standing book. Only the spine and the top show.
@@ -111,8 +111,9 @@ function pile(x, y, z, books) {
   }
 }
 
-const SHELVES = 5, PER_SHELF = 10, PER_CASE = SHELVES * PER_SHELF;
-const CASE_HIGH = 90, BASE = 15; // the label with the tag goes on the base
+const PER_SHELF = 10, PER_CASE = 5 * PER_SHELF;
+const BASE = 15; // the label with the section goes on the base
+const caseHigh = (shelves) => BASE + shelves * 14 + 5;
 // Ways to share a shelf of 30 pixels between 10 books. A 0 leaves space for something else.
 const ROWS = [
   [3, 2, 4, 3, 3, 2, 3, 4, 2, 3],
@@ -151,7 +152,7 @@ function labelText(name) {
   return { text, wide: width(thin), letterWide: (c) => letterWide(c, thin) };
 }
 
-// A strip of old parchment on the base of the bookcase, with the tag in print letters that follow its slope.
+// A strip of old parchment on the base of the bookcase, with the section in print letters that follow its slope.
 function label(side, along, z, name) {
   const wide = 35, high = 13, a = along + (side ? 1 : 0), seed = hashText(name), front = side ? 1 : 0;
   wallBox(side, a, 13, z + 1, wide, 1, high, MAT.paper, (x, y, up, face) => {
@@ -194,37 +195,39 @@ function label(side, along, z, name) {
   for (const [i, { touch, first }] of ink) if (touch > 0.44) paint(i, first ? "red" : "darkwood", (touch > 0.6 ? 0.14 : 0.42) + (first ? 0.15 : 0));
 }
 
-function bookcase(side, along, z, tag, books, first) {
-  const a = along + 1, wood = pick([MAT.darkwood, MAT.wood, MAT.wood, MAT.oak], tag, 20), look = grain(tag & 255);
-  const front = side ? 1 : 0;
-  wallBox(side, a, 0, z, 34, 1, CASE_HIGH, wood, -0.5);
+// It has from 2 to 5 shelves. They fill from the middle one, up and down.
+function bookcase(side, along, z, { section, books, shelves }) {
+  const a = along + 1, wood = pick([MAT.darkwood, MAT.wood, MAT.wood, MAT.oak], section, 20), look = grain(section + 7), high = caseHigh(shelves);
+  const front = side ? 1 : 0, seed = section * 31 + books[0].number;
+  wallBox(side, a, 0, z, 34, 1, high, wood, -0.5);
   wallBox(side, a, 0, z, 34, 13, BASE, wood, look);
   for (const edge of [a, a + 32]) {
-    wallBox(side, edge, 0, z, 2, 13, CASE_HIGH - 3, wood, look);
-    for (const h of [BASE + 2, CASE_HIGH - 9]) wallBox(side, edge, 13, z + h, 2, 1, 3, MAT.gold, -0.2, false);
+    wallBox(side, edge, 0, z, 2, 13, high - 3, wood, look);
+    for (const h of [BASE + 2, high - 9]) wallBox(side, edge, 13, z + h, 2, 1, 3, MAT.gold, -0.2, false);
   }
-  for (let s = 1; s <= SHELVES; s++) wallBox(side, a + 2, 0, z + BASE - 1 + s * 14, 30, 12, 1, wood, 0.05);
-  // Cornice, with the color of its tag in the middle.
-  wallBox(side, a - 1, 0, z + CASE_HIGH - 5, 36, 14, 2, wood, 0.12);
-  wallBox(side, a - 1, 0, z + CASE_HIGH - 3, 36, 15, 3, wood, look);
-  wallBox(side, a + 13, 14, z + CASE_HIGH - 4, 8, 2, 6, wood, 0.1);
-  wallBox(side, a + 15, 16, z + CASE_HIGH - 3, 4, 1, 4, leather(tag, 0), (x, y, up, face) => (face === front ? 0.35 : 0.1), false);
+  for (let s = 1; s <= shelves; s++) wallBox(side, a + 2, 0, z + BASE - 1 + s * 14, 30, 12, 1, wood, 0.05);
+  // Cornice, with a color of its books in the middle.
+  wallBox(side, a - 1, 0, z + high - 5, 36, 14, 2, wood, 0.12);
+  wallBox(side, a - 1, 0, z + high - 3, 36, 15, 3, wood, look);
+  wallBox(side, a + 13, 14, z + high - 4, 8, 2, 6, wood, 0.1);
+  wallBox(side, a + 15, 16, z + high - 3, 4, 1, 4, leather(books[0].tag, 0), (x, y, up, face) => (face === front ? 0.35 : 0.1), false);
 
-  for (let s = 0; s < SHELVES; s++) {
-    const level = SHELVES - 1 - s, up = z + BASE + level * 14; // from the top shelf down
-    const row = ROWS[Math.floor(random(tag, first + s, 21) * ROWS.length)];
-    let at = a + 2, left = books - s * PER_SHELF, number = first + s * PER_SHELF;
+  const middle = (shelves - 1) / 2, order = Array.from({ length: shelves }, (_, s) => s).sort((s, t) => Math.abs(s - middle) - Math.abs(t - middle) || t - s);
+  let next = 0;
+  for (const s of order) {
+    const up = z + BASE + s * 14, row = pick(ROWS, seed, s, 21);
+    let at = a + 2, left = Math.min(PER_SHELF, books.length - next);
     if (left <= 0) {
-      if (random(tag, s, 22) > 0.3) trinket(side, a + 6 + Math.floor(random(tag, s, 23) * 18), up, tag * 7 + s);
+      if (random(seed, s, 22) > 0.3) trinket(side, a + 6 + Math.floor(random(seed, s, 23) * 18), up, seed + s);
       continue;
     }
     for (const thick of row) {
       if (left <= 0) break;
-      if (thick === 0) { trinket(side, at + 3, up, tag * 5 + s); at += 6; continue; }
+      if (thick === 0) { trinket(side, at + 3, up, seed + s); at += 6; continue; }
       if (thick < 0) {
         let h = 0;
-        for (let n = 0; n < -thick - 1 && left > 0; n++, left--, number++) {
-          const long = 9 - Math.floor(random(tag, number, 24) * 2), high = 2 + Math.floor(random(tag, number, 25) * 2);
+        for (let n = 0; n < -thick - 1 && left > 0; n++, left--, next++) {
+          const { tag, number } = books[next], long = 9 - Math.floor(random(tag, number, 24) * 2), high = 2 + Math.floor(random(tag, number, 25) * 2);
           const [x, y] = wallSpot(side, at, 3);
           flatBook(x, y, up + h, side ? long : 8, side ? 8 : long, high, tag, number);
           h += high;
@@ -232,13 +235,31 @@ function bookcase(side, along, z, tag, books, first) {
         at += 10;
         continue;
       }
-      const high = 8 + Math.floor(random(tag, number, 26) * 5), deep = 7 + Math.floor(random(tag, number, 27) * 2);
+      const { tag, number } = books[next], high = 8 + Math.floor(random(tag, number, 26) * 5), deep = 7 + Math.floor(random(tag, number, 27) * 2);
       const last = left === 1 && at < a + 26;
       if (last) for (let k = 0; k < 5; k++) book(side, at + 2 - Math.floor(k / 2), 2, up + k * 2, thick, deep, 2, tag, number); // leans on the others
       else book(side, at, 2, up, thick, deep, high, tag, number);
-      at += thick; left--; number++;
+      at += thick; left--; next++;
     }
   }
+}
+
+// A small picture in a gold frame: a night, a cat or a potion.
+const PAINTINGS = [
+  ["bbbbbbbbbbbbbb", "bbbbbbbbbwwbbb", "bwbbbbbbwwbbbb", "bbbbbwbbwwbbbb", "bbbbbbbbbwwbwb", "bbbtbbbbbbbbbb", "bbtttbbbbtbbbb", "btttttbbtttbbb", "ttttttttttttbb", "gggggggggggggg"],
+  ["rrrrrrrrrrrrrr", "rrrkrrrrkrrrrr", "rrrkkrrkkrrrrr", "rrrkkkkkkrrrrr", "rrrkykkykrrrrr", "rrrkkkkkkrrrrr", "rrrrkkkkkkrrkr", "rrrrkkkkkkkrkr", "rrrrkkkkkkkkkr", "wwwwwwwwwwwwww"],
+  ["cccccccccccccc", "ccccccoocccccc", "ccccccggcccccc", "ccccccggcccccc", "cccccgggcccccc", "ccccgggggggccc", "cccgggyggggccc", "cccggggygggccc", "ccccggggggcccc", "oooooooooooooo"],
+];
+const PAINTS = { b: ["blue", -0.35], w: ["cream", 0.2], t: ["teal", -0.2], g: ["green", 0], r: ["wine", 0.1], k: ["black", -0.1], y: ["yellow", 0.4], c: ["paper", -0.1], o: ["oak", 0] };
+
+function painting(side, along, z, seed) {
+  const rows = PAINTINGS[seed % PAINTINGS.length], front = side ? 1 : 0;
+  wallBox(side, along, 0, z, 18, 2, 14, MAT.gold, (x, y, up, face) => {
+    const u = Math.floor((side ? x : y) - along) - 2, v = 11 - Math.floor(up - z), paint = PAINTS[rows[v]?.[side ? u : 13 - u]];
+    if (face !== front || !paint) return u < -1 || v > 10 ? -0.25 : 0.05;
+    mat = MAT[paint[0]];
+    return paint[1];
+  }, false);
 }
 
 // Small things between the books.

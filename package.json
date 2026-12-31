@@ -16,6 +16,9 @@
       "PASSPHRASE": {
         "description": "Your only login, so make it long: at least 16 characters. Four random words joined with dashes work well. Whoever has it can read, change and delete all your notes."
       },
+      "SHOW_SECTIONS": {
+        "description": "Your home page is public and shows your library. Write `true` to label its bookcases with the names of your sections, like `work` or `recipes`, or `false` to hide those names. The names of your tags and your notes never show."
+      },
       "DB": {
         "description": "Where your notes live."
       },

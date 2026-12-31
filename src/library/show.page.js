@@ -117,6 +117,7 @@ function showLibrary(frame, library, { day = false, labels = false, weather = ra
 // The home page has its library in the HTML.
 for (const frame of document.querySelectorAll("[data-library]")) {
   const light = matchMedia("(prefers-color-scheme: light)");
-  const shown = showLibrary(frame, JSON.parse(frame.dataset.library), { day: light.matches });
+  const library = JSON.parse(frame.dataset.library);
+  const shown = showLibrary(frame, library, { day: light.matches, labels: library.labels });
   light.addEventListener("change", () => shown.set({ day: light.matches }));
 }

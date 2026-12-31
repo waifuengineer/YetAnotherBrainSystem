@@ -61,7 +61,7 @@ function isDay() {
 function open(library) {
   // The sign in the drawing already says how many notes there are.
   say(library.total ? "" : "There are no notes yet. Ask your AI to save the first one.");
-  $("labels").hidden = !library.cases.length;
+  $("labels").hidden = !library.total;
   $("save").hidden = !app.getHostCapabilities()?.downloadFile;
   shown = showLibrary($("library"), library, { day: isDay(), labels });
 }

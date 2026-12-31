@@ -12,7 +12,7 @@ YABS turns that around. Your AI writes the notes, tags them and finds them again
 
 - **It reads only what it needs.** The AI looks at the tags, then at the summaries, then opens the few notes that matter. A thousand recipes don't get in the way of a question about work.
 - **It's yours.** Your notes are in your own Cloudflare account, behind your own passphrase. There is no company in the middle and nothing to subscribe to.
-- **It's small.** Notes, tags and seven tools. No vectors, no API keys, no server to look after.
+- **It's small.** Notes, tags and eight tools. No vectors, no API keys, no server to look after.
 
 You can ask it things like:
 
@@ -24,12 +24,12 @@ You can ask it things like:
 
 > Show me my library.
 
-The last one draws your notes right in the chat as an old wizard's library, in the apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview). Each tag with enough notes gets a bookcase, each note is a book, and the room grows with you. The weather outside changes each time. There are cats, and you can pet the one that walks around. It also comes with two skills, one for taking good notes and one for building a resume, for the clients that load [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension).
+The last one draws your notes right in the chat as an old wizard's library, in the apps that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview). Each note is a book, on the shelf of each of its tags. Your AI puts tags of the same kind together, like `python` and `rust`, and each of those sections gets a bookcase that grows with it. To change one, say "put rust with the languages", or "rename js to javascript". The weather outside changes each time. There are cats, and you can pet the one that walks around. It also comes with two skills, one for taking good notes and one for building a resume, for the clients that load [skills over MCP](https://modelcontextprotocol.io/seps/2640-skills-extension).
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="images/10-notes.png" alt="A small stone room on a floating rock, by day, with three bookcases, a fireplace and a cat"><br>10 notes</td>
-    <td align="center" width="50%"><img src="images/100-notes.png" alt="A tower with three floors of labeled bookcases on a snowy night"><br>100 notes</td>
+    <td align="center" width="50%"><img src="images/10-notes.png" alt="A small stone room on a floating rock, by day, with four small bookcases, a fireplace and a few cats"><br>10 notes</td>
+    <td align="center" width="50%"><img src="images/100-notes.png" alt="Two floors of labeled bookcases on a snowy night, with a crystal ball and a globe"><br>100 notes</td>
   </tr>
   <tr>
     <td align="center" colspan="2"><img src="images/1000-notes.png" alt="A huge library, many floors high, under the northern lights, with a dragon asleep on its gold"><br>1,000 notes</td>
@@ -44,7 +44,11 @@ You need a free [Cloudflare](https://dash.cloudflare.com/sign-up) account. Then 
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/waifuengineer/YetAnotherBrainSystem)
 
-For this one you also need a GitHub or GitLab account. The button copies this repo there, creates the database and asks for your **passphrase**. Use at least 16 characters, like four random words joined with dashes. Anyone who has it can read, change and delete all your notes.
+For this one you also need a GitHub or GitLab account. The button copies this repo there, creates the database and asks for two things.
+
+**Your passphrase.** Use at least 16 characters, like four random words joined with dashes. Anyone who has it can read, change and delete all your notes.
+
+**`SHOW_SECTIONS`.** Your home page is public and shows your library. Leave `true` to see the names of your sections on its bookcases, or write `false` to hide them.
 
 Keep **Create private Git repository** checked if you want your copy to be private.
 
@@ -67,7 +71,7 @@ npx wrangler secret put PASSPHRASE
 
 Open your address in a browser, something like `https://yabs.your-name.workers.dev`. It should say that YABS is running and show the address to connect, which ends in `/mcp`.
 
-That page is public, and it also shows your library: how many notes you have and how many are in each tag, never the names of the tags.
+That page is public, and it also shows your library: how many notes you have, how many are in each tag, and the names of your sections, like "work" or "recipes". It never shows your notes or the names of your tags. You can [hide the sections too](#good-to-know).
 
 ## Connect your AI
 
@@ -132,11 +136,18 @@ npm install
 npm run deploy
 ```
 
+### After updating from a version with no sections
+
+All your tags start in one bookcase, MISC. Ask your AI once: "arrange my tags in sections". If it doesn't find how, disconnect YABS and connect it again, so that it sees the new tool.
+
+The names of the sections show on your home page, which is public. To hide them, set [`SHOW_SECTIONS`](#good-to-know) to `false` before you ask.
+
 ## Good to know
 
 The commands here run inside a copy of the repo, after `npm install` and `npx wrangler login`. If you used the button, clone the copy it made in your account.
 
 - **Forgot your passphrase, or shared it by mistake?** Set a new one with `npx wrangler secret put PASSPHRASE`, or in the Cloudflare dashboard under your Worker's **Settings > Variables and Secrets**. Every connected app is logged out.
+- **Want to hide the names of your sections from the home page?** In the Cloudflare dashboard, under your Worker's **Settings > Variables and Secrets**, set `SHOW_SECTIONS` to `false`, and add it if it isn't there. Or run `npx wrangler secret put SHOW_SECTIONS` and type `false`. It stays that way after updates. Your AI still shows them to you in the chat.
 - **Did the AI wreck a note?** There is no undo in YABS, but Cloudflare can take the whole database back to any minute of the last 7 days: `npx wrangler d1 time-travel restore DB --timestamp=2026-01-31T10:00:00Z`. Everything saved after that moment is lost.
 - **Want a copy of everything?** `npx wrangler d1 export DB --remote --output=notes.sql`
 - **How much is free?** On Cloudflare's free plan, 100,000 requests a day and 500 MB of notes. One person won't get near that.

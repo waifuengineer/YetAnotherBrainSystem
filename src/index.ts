@@ -11,6 +11,7 @@ declare global {
       DB: D1Database;
       OAUTH_KV: KVNamespace;
       PASSPHRASE: string;
+      SHOW_SECTIONS?: string;
       OAUTH_PROVIDER: OAuthHelpers;
     }
   }
@@ -82,15 +83,22 @@ async function handleRest(request: Request) {
   return homePage(origin, await publicLibrary().catch(() => kept.library));
 }
 
-// Anyone can open the home page, so it gets numbers and never the names of the tags.
-// It keeps them for 5 minutes, so that reloading it doesn't spend the free plan's daily reads.
+// Anyone can open the home page, so it never gets the names of the tags. SHOW_SECTIONS says if it gets the names of
+// the sections or only numbers. It keeps the library for 5 minutes, so that reloading it doesn't spend the free plan's daily reads.
 let kept = { library: "", until: 0 };
 
 async function publicLibrary() {
   if (Date.now() > kept.until) {
     kept.until = Date.now() + 10_000; // visits that arrive meanwhile, or right after an error, get what there is
-    const { total, tags, cases } = await getLibrary(env.DB);
-    const library = { total, tags: tags.map(({ id, notes }) => ({ id, notes })), cases };
+    const { total, tags } = await getLibrary(env.DB);
+    // On unless somebody turned it off. Any other word counts as off, so a typo shows nothing.
+    const labels = String(env.SHOW_SECTIONS || true).trim().toLowerCase() === "true";
+    const sections = [...new Set(tags.map((tag) => tag.section).filter(Boolean))];
+    const library = {
+      total,
+      labels,
+      tags: tags.map(({ id, notes, section }) => ({ id, notes, section: labels ? section : sections.indexOf(section) + 1 })),
+    };
     kept = { library: JSON.stringify(library), until: Date.now() + 5 * 60 * 1000 };
   }
   return kept.library;

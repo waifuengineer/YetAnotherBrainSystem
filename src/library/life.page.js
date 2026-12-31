@@ -6,7 +6,7 @@ const STEP = 4; // the floor is looked at in squares of this size
 // Where a cat can walk: there is floor, and nothing on it.
 function freeFloor(plan) {
   const wide = Math.ceil((CORNER + plan.bays * BAY) / STEP), free = new Uint8Array(wide * wide);
-  const tile = (x, y) => hasTile(plan.bays, Math.max(0, Math.floor((x - CORNER) / BAY)), Math.max(0, Math.floor((y - CORNER) / BAY)));
+  const tile = (x, y) => hasTile(plan, Math.max(0, Math.floor((x - CORNER) / BAY)), Math.max(0, Math.floor((y - CORNER) / BAY)));
   for (let j = 4; j < wide; j++)
     for (let i = 4; i < wide; i++) {
       const x = (i + 0.5) * STEP, y = (j + 0.5) * STEP;
@@ -113,7 +113,7 @@ function makeLife(plan) {
     walkers: walkers.filter((w) => w.path),
     // The bird lands on the lowest wall, at the left.
     perch: { x: -3, y: CORNER + (bays - 0.5) * BAY, z: LEVEL * (1 + Math.max(0, ...outer)) + 16 },
-    shelves: shelves.map(({ side, bay, level, case: { tag } }) => ({ side, along: CORNER + (bay + 0.5) * BAY, z: level * LEVEL, tag })),
+    shelves: shelves.map(({ side, bay, level, case: { books } }) => ({ side, along: CORNER + (bay + 0.5) * BAY, z: level * LEVEL, tag: books[0].tag })),
   };
 }
 
