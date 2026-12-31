@@ -48,9 +48,9 @@ For this one you also need a GitHub or GitLab account. The button copies this re
 
 **Your passphrase.** Use at least 16 characters, like four random words joined with dashes. Anyone who has it can read, change and delete all your notes.
 
-**`SHOW_SECTIONS`.** Your home page is public and shows your library. Leave `true` to see the names of your sections on its bookcases, or write `false` to hide them.
+**`SHOW_SECTIONS`.** Your home page is public and shows your library. The box comes filled with `true`, though you only see dots: the names of your sections show on its bookcases. Write `false` to hide them.
 
-Keep **Create private Git repository** checked if you want your copy to be private.
+Check **Create private Git repository** if you want your copy to be private.
 
 ### By hand
 
